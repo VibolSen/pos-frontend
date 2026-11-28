@@ -16,6 +16,26 @@ export const SUPER_ADMIN_NAV_GROUPS: SidebarNavGroup[] = [
         label: "POS Terminal",
         roles: ["super_admin"],
       },
+      {
+        href: "/super_admin/sales",
+        label: "Sales & Refunds",
+        roles: ["super_admin"],
+      },
+      {
+        href: "/super_admin/shifts",
+        label: "Shifts & Z-Reports",
+        roles: ["super_admin"],
+      },
+      {
+        href: "/super_admin/reports",
+        label: "Financial Reports",
+        roles: ["super_admin"],
+      },
+      {
+        href: "/super_admin/expenses",
+        label: "Expenses",
+        roles: ["super_admin"],
+      },
     ],
   },
   {
@@ -39,6 +59,16 @@ export const SUPER_ADMIN_NAV_GROUPS: SidebarNavGroup[] = [
       {
         href: "/super_admin/inventory",
         label: "Inventory",
+        roles: ["super_admin"],
+      },
+      {
+        href: "/super_admin/purchase-orders",
+        label: "Purchase Orders",
+        roles: ["super_admin"],
+      },
+      {
+        href: "/super_admin/promotions",
+        label: "Promotions",
         roles: ["super_admin"],
       },
     ],
@@ -76,15 +106,32 @@ export const SUPER_ADMIN_NAV_GROUPS: SidebarNavGroup[] = [
         label: "Users & Role Matrix",
         roles: ["super_admin"],
       },
+      {
+        href: "/super_admin/audit-logs",
+        label: "Audit Logs",
+        roles: ["super_admin"],
+      },
+      {
+        href: "/super_admin/settings",
+        label: "Settings",
+        roles: ["super_admin"],
+      },
+      {
+        href: "/profile",
+        label: "My Profile",
+        roles: ["super_admin"],
+      },
     ],
   },
 ];
 
 export function SuperAdminSidebar({
   mobileOpen,
+  desktopOpen = true,
   onCloseMobile,
 }: {
   mobileOpen: boolean;
+  desktopOpen?: boolean;
   onCloseMobile: () => void;
 }) {
   return (
@@ -93,6 +140,7 @@ export function SuperAdminSidebar({
       brandHref="/super_admin/dashboards"
       groups={SUPER_ADMIN_NAV_GROUPS}
       mobileOpen={mobileOpen}
+      desktopOpen={desktopOpen}
       onCloseMobile={onCloseMobile}
     />
   );

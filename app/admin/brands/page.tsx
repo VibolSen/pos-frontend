@@ -1,25 +1,32 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { FiEdit2, FiPlus, FiTrash2 } from "react-icons/fi";
+import { FiDownload, FiEdit2, FiPlus, FiTrash2 } from "react-icons/fi";
 import { useToast } from "@/components/ToastProvider";
 import {
   Button,
   DataTable,
+  ImportExportBar,
   Input,
   Modal,
   PageHeader,
+  Select,
   StatusBadge,
+  TableToolbar,
   Textarea,
   type Column,
 } from "@/components/ui";
 import { createBrand, deleteBrand, getBrands, updateBrand } from "@/lib/api";
+import { exportToExcel } from "@/lib/spreadsheet";
 import type { Brand } from "@/lib/types";
 
 export default function AdminBrandsPage() {
   const { showToast } = useToast();
   const [brands, setBrands] = useState<Brand[]>([]);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [sortKey, setSortKey] = useState<string | null>(null);
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Brand | null>(null);
@@ -102,11 +109,13 @@ export default function AdminBrandsPage() {
     {
       key: "name",
       header: "Brand",
+      sortValue: (b) => b.name,
       render: (b) => <span className="font-medium">{b.name}</span>,
     },
     {
       key: "slug",
       header: "Slug",
+      sortValue: (b) => b.slug,
       render: (b) => (
         <span className="font-mono text-xs text-zinc-500">{b.slug}</span>
       ),
@@ -114,6 +123,7 @@ export default function AdminBrandsPage() {
     {
       key: "status",
       header: "Status",
+      sortValue: (b) => (b.is_active ? 1 : 0),
       render: (b) => (
         <StatusBadge
           label={b.is_active ? "Active" : "Inactive"}
@@ -125,6 +135,7 @@ export default function AdminBrandsPage() {
       key: "products",
       header: "Products",
       align: "right",
+      sortValue: (b) => b.products_count ?? 0,
       render: (b) => (
         <span className="font-mono">{b.products_count ?? 0}</span>
       ),
@@ -164,27 +175,123 @@ export default function AdminBrandsPage() {
         title="Brands"
         subtitle="Manage product brands"
         actions={
-          <Button onClick={openCreate} aria-label="Add Brand" title="Add Brand">
-            <FiPlus className="h-4 w-4" />
-            <span>Add Brand</span>
-          </Button>
+          <>
+            <ImportExportBar
+              filename="brands"
+              importResource="brands"
+              templateHeaders={["name", "description"]}
+              templateSample={{ name: "Lavazza", description: "Italian coffee roaster" }}
+              exportRows={() =>
+                brands.map((b) => ({
+                  id: b.id,
+                  name: b.name,
+                  slug: b.slug,
+                  description: b.description ?? "",
+                  products_count: b.products_count ?? 0,
+                }))
+              }
+              onImported={loadData}
+            />
+            <Button onClick={openCreate} aria-label="Add Brand" title="Add Brand">
+              <FiPlus className="h-4 w-4" />
+              <span>Add Brand</span>
+            </Button>
+          </>
         }
       />
 
-      <Input
-        type="search"
-        placeholder="Search brands..."
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        className="max-w-sm bg-white dark:bg-zinc-900"
+      <TableToolbar
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search brands..."
+        activeFilterCount={statusFilter ? 1 : 0}
+        onClearFilters={() => setStatusFilter("")}
+        filterContent={
+          <Select
+            label="Status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="">All Statuses</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </Select>
+        }
+        sortOptions={columns
+          .filter((c) => c.sortValue)
+          .map((c) => ({ key: c.key, label: c.header }))}
+        sortKey={sortKey}
+        sortDir={sortDir}
+        onSortChange={(k, d) => {
+          setSortKey(k);
+          setSortDir(d);
+        }}
       />
 
       <DataTable
         columns={columns}
-        data={brands}
+        data={
+          statusFilter
+            ? brands.filter((b) =>
+                statusFilter === "active" ? b.is_active : !b.is_active
+              )
+            : brands
+        }
         rowKey={(b) => b.id}
         loading={loading}
         emptyMessage="No brands found."
+        sortKey={sortKey}
+        sortDir={sortDir}
+        onSortChange={(k, d) => {
+          setSortKey(k);
+          setSortDir(d);
+        }}
+        selectable
+        bulkActions={(selected, clear) => (
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                exportToExcel(
+                  "brands_selected",
+                  selected.map((b) => ({
+                    id: b.id,
+                    name: b.name,
+                    slug: b.slug,
+                    description: b.description ?? "",
+                    products_count: b.products_count ?? 0,
+                  }))
+                );
+                showToast(`Exported ${selected.length} selected row(s).`, "success");
+              }}
+            >
+              <FiDownload className="h-3.5 w-3.5" />
+              <span>Export</span>
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={async () => {
+                if (!confirm(`Delete ${selected.length} selected brand(s)?`)) return;
+                try {
+                  await Promise.all(selected.map((b) => deleteBrand(b.id)));
+                  showToast(`${selected.length} brand(s) deleted.`, "info");
+                  clear();
+                  loadData();
+                } catch (err) {
+                  showToast(
+                    err instanceof Error ? err.message : "Failed to delete selected brands.",
+                    "error"
+                  );
+                }
+              }}
+            >
+              <FiTrash2 className="h-3.5 w-3.5" />
+              <span>Delete</span>
+            </Button>
+          </>
+        )}
       />
 
       <Modal

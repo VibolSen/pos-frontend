@@ -329,3 +329,193 @@ export interface DashboardCharts {
   sales_statics: Array<{ month: string; revenue: number; expense: number }>;
   top_categories: Array<{ name: string; percentage: number; sales: number }>;
 }
+
+export interface SaleRecord {
+  id: number;
+  receipt_number: string;
+  outlet_id: number;
+  outlet_name?: string | null;
+  user_id: number;
+  cashier_name?: string | null;
+  subtotal: string | number;
+  tax_total: string | number;
+  discount_total: string | number;
+  grand_total: string | number;
+  currency: string;
+  status: string;
+  tender_type?: string | null;
+  created_at: string;
+}
+
+export interface StockTransfer {
+  id: number;
+  transfer_number: string;
+  from_outlet_id: number;
+  to_outlet_id: number;
+  from_outlet_name?: string;
+  to_outlet_name?: string;
+  created_by_name?: string | null;
+  status: "dispatched" | "received" | "cancelled";
+  dispatched_at: string;
+  received_at: string | null;
+  notes: string | null;
+}
+
+export interface ShiftHistoryItem {
+  id: number;
+  outlet_id: number;
+  outlet_name?: string | null;
+  register_id: number;
+  user_id: number;
+  cashier_name?: string | null;
+  opened_at: string;
+  closed_at: string | null;
+  opening_float: string | number;
+  expected_cash: string | number;
+  counted_cash: string | number | null;
+  cash_variance: string | number | null;
+  status: "open" | "closed";
+  closing_note?: string | null;
+}
+
+export interface ShiftZReport {
+  shift: ShiftHistoryItem;
+  totals: {
+    sales_count: number;
+    gross_sales: number;
+    discount_total: number;
+    tax_total: number;
+    net_sales: number;
+    refunded_count: number;
+    refunded_total: number;
+  };
+  tenders: Array<{
+    tender_type: string;
+    tx_count: number;
+    total: string | number;
+  }>;
+  cash_drawer: {
+    opening_float: number;
+    cash_sales: number;
+    cash_in: number;
+    cash_out: number;
+    expected_cash: number;
+    counted_cash: number | null;
+    cash_variance: number | null;
+  };
+  movements: Array<{
+    id: number;
+    type: "in" | "out";
+    amount: string | number;
+    reason: string;
+    user_name?: string | null;
+    created_at: string;
+  }>;
+}
+
+export interface PurchaseOrder {
+  id: number;
+  po_number: string;
+  outlet_id: number;
+  outlet_name?: string | null;
+  supplier_id: number | null;
+  supplier_name?: string | null;
+  created_by_name?: string | null;
+  status: "draft" | "ordered" | "partially_received" | "received" | "cancelled";
+  total_amount: string | number;
+  expected_date: string | null;
+  notes: string | null;
+  ordered_at: string | null;
+  received_at: string | null;
+  created_at: string;
+}
+
+export interface PurchaseOrderItem {
+  id: number;
+  purchase_order_id: number;
+  product_id: number;
+  product_name: string;
+  sku: string;
+  quantity_ordered: number;
+  quantity_received: number;
+  unit_cost: string | number;
+  subtotal: string | number;
+}
+
+export interface FinancialReport {
+  range: { from: string; to: string };
+  summary: {
+    orders_count: number;
+    gross_sales: number;
+    discount_total: number;
+    tax_total: number;
+    net_sales: number;
+    cogs: number;
+    gross_profit: number;
+    expenses_total?: number;
+    net_profit?: number;
+    refunds_total: number;
+  };
+  by_tender: Array<{ tender_type: string; tx_count: number; total: string | number }>;
+  by_category: Array<{ category_name: string; units_sold: string | number; revenue: string | number }>;
+  by_cashier: Array<{ cashier_name: string; orders_count: number; net_sales: string | number }>;
+}
+
+export interface Promotion {
+  id: number;
+  name: string;
+  code: string;
+  type: "percentage" | "fixed";
+  value: string | number;
+  min_spend: string | number;
+  is_active: boolean | number;
+  starts_at: string | null;
+  ends_at: string | null;
+  created_at?: string;
+}
+
+export interface SystemSettings {
+  store_name: string;
+  tax_rate: string;
+  khr_exchange_rate: string;
+  loyalty_earn_rate: string;
+  loyalty_redeem_rate: string;
+  receipt_header: string;
+  receipt_footer: string;
+}
+
+export interface Expense {
+  id: number;
+  outlet_id: number;
+  outlet_name?: string | null;
+  user_name?: string | null;
+  category: string;
+  title: string;
+  amount: string | number;
+  expense_date: string;
+  notes: string | null;
+  created_at?: string;
+}
+
+export interface AuditLog {
+  id: number;
+  user_id: number | null;
+  user_name: string | null;
+  action: string;
+  entity_type: string | null;
+  entity_id: number | null;
+  description: string | null;
+  created_at: string;
+}
+
+export interface CustomerOrder {
+  id: number;
+  order_number: string;
+  user_id: number;
+  outlet_id: number;
+  outlet_name?: string | null;
+  status: string;
+  total_amount: string | number;
+  notes: string | null;
+  created_at: string;
+}

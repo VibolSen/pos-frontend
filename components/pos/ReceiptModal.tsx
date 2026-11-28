@@ -1,18 +1,25 @@
 "use client";
 
-import type { CheckoutResponse } from "@/lib/types";
+import { FiPrinter } from "react-icons/fi";
+import { printThermalReceipt } from "@/lib/print";
+import type { CheckoutResponse, SystemSettings } from "@/lib/types";
 import { Modal } from "../Modal";
 
 export function ReceiptModal({
   receipt,
+  settings,
   onClose,
 }: {
   receipt: CheckoutResponse | null;
+  settings?: SystemSettings | null;
   onClose: () => void;
 }) {
   if (!receipt) return null;
 
   const { sale, lines } = receipt;
+  const storeName = settings?.store_name || "POS Store";
+  const receiptHeader = settings?.receipt_header || "Thank you for shopping!";
+  const receiptFooter = settings?.receipt_footer || "Please come again!";
 
   return (
     <Modal
@@ -25,7 +32,8 @@ export function ReceiptModal({
       <div className="flex flex-col gap-4 text-sm">
         <div className="rounded-xl border border-dashed border-zinc-300 p-4 dark:border-zinc-700">
           <div className="mb-3 text-center">
-            <p className="text-base font-bold">POS RECEIPT</p>
+            <p className="text-base font-bold">{storeName}</p>
+            <p className="text-[11px] text-zinc-500">{receiptHeader}</p>
             <p className="font-mono text-xs text-zinc-500">
               {sale.receipt_number}
             </p>
@@ -82,10 +90,37 @@ export function ReceiptModal({
         <div className="flex justify-end gap-2">
           <button
             type="button"
-            onClick={() => window.print()}
-            className="rounded-xl border border-zinc-300 px-4 py-2 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+            onClick={() =>
+              printThermalReceipt({
+                sale,
+                lines,
+                outletName: storeName,
+                header: receiptHeader,
+                footer: receiptFooter,
+                paperWidth: "58mm",
+              })
+            }
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 px-3 py-2 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
           >
-            Print
+            <FiPrinter className="h-4 w-4" />
+            <span>58mm</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              printThermalReceipt({
+                sale,
+                lines,
+                outletName: storeName,
+                header: receiptHeader,
+                footer: receiptFooter,
+                paperWidth: "80mm",
+              })
+            }
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 px-4 py-2 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+          >
+            <FiPrinter className="h-4 w-4" />
+            <span>Print 80mm</span>
           </button>
           <button
             type="button"

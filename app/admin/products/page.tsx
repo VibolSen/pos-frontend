@@ -1,9 +1,21 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { FiEdit2, FiEye, FiPlus, FiTrash2 } from "react-icons/fi";
-import { Modal } from "@/components/Modal";
+import { FiDownload, FiEdit2, FiEye, FiPlus, FiPrinter, FiTrash2 } from "react-icons/fi";
 import { useToast } from "@/components/ToastProvider";
+import {
+  Button,
+  DataTable,
+  ImportExportBar,
+  Input,
+  Modal,
+  MultiSelect,
+  PageHeader,
+  Select,
+  TableToolbar,
+  Textarea,
+  type Column,
+} from "@/components/ui";
 import {
   createProduct,
   deleteProduct,
@@ -12,6 +24,8 @@ import {
   getProducts,
   updateProduct,
 } from "@/lib/api";
+import { printBarcodeLabels } from "@/lib/print";
+import { exportToExcel } from "@/lib/spreadsheet";
 import type { Category, Product } from "@/lib/types";
 
 export default function AdminProductsPage() {
@@ -19,6 +33,10 @@ export default function AdminProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [search, setSearch] = useState("");
+  const [categoryFilters, setCategoryFilters] = useState<string[]>([]);
+  const [stockFilters, setStockFilters] = useState<string[]>([]);
+  const [sortKey, setSortKey] = useState<string | null>(null);
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [loading, setLoading] = useState(true);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -38,7 +56,9 @@ export default function AdminProductsPage() {
     setLoading(true);
     try {
       const [prodRes, catRes] = await Promise.all([
-        getProducts({ q: search || undefined }),
+        getProducts({
+          q: search || undefined,
+        }),
         getCategories(),
       ]);
       setProducts(prodRes.data);
@@ -144,264 +164,285 @@ export default function AdminProductsPage() {
     }
   }
 
+  async function handleBulkDelete(selected: Product[], clear: () => void) {
+    if (!confirm(`Deactivate ${selected.length} selected product(s)?`)) return;
+    try {
+      await Promise.all(selected.map((p) => deleteProduct(p.id)));
+      showToast(`${selected.length} product(s) deactivated.`, "info");
+      clear();
+      loadData();
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Failed to deactivate selected products.",
+        "error"
+      );
+    }
+  }
+
+  const selectedCategoryNames = new Set(
+    categories
+      .filter((c) => categoryFilters.includes(String(c.id)))
+      .map((c) => c.name)
+  );
+
+  const filteredProducts = products.filter((p) => {
+    if (categoryFilters.length > 0) {
+      const matchId = p.category_id != null && categoryFilters.includes(String(p.category_id));
+      const matchName = p.category != null && selectedCategoryNames.has(p.category);
+      if (!matchId && !matchName) return false;
+    }
+    if (stockFilters.length > 0) {
+      const qty = Number(p.stock_on_hand ?? 0);
+      const status = qty <= 0 ? "out_of_stock" : qty <= 10 ? "low_stock" : "in_stock";
+      if (!stockFilters.includes(status)) return false;
+    }
+    return true;
+  });
+
+  const columns: Column<Product>[] = [
+    { key: "name", header: "Product", sortValue: (p) => p.name, render: (p) => <span className="font-medium">{p.name}</span> },
+    { key: "sku", header: "SKU", sortValue: (p) => p.sku, render: (p) => <span className="font-mono text-xs text-zinc-500">{p.sku}</span> },
+    { key: "category", header: "Category", sortValue: (p) => p.category ?? "", render: (p) => <span className="text-zinc-500">{p.category ?? "—"}</span> },
+    { key: "cost", header: "Cost", align: "right", sortValue: (p) => Number(p.cost_price), render: (p) => <span className="font-mono">${Number(p.cost_price).toFixed(2)}</span> },
+    { key: "price", header: "Price", align: "right", sortValue: (p) => Number(p.price), render: (p) => <span className="font-mono font-semibold">${Number(p.price).toFixed(2)}</span> },
+    { key: "stock", header: "Stock", align: "right", sortValue: (p) => Number(p.stock_on_hand ?? 0), render: (p) => <span className="font-mono">{Number(p.stock_on_hand ?? 0)}</span> },
+    {
+      key: "actions",
+      header: "Actions",
+      align: "right",
+      render: (p) => (
+        <div className="inline-flex gap-1.5">
+          <Button variant="secondary" size="sm" onClick={() => handleViewDetail(p.id)} aria-label={`View ${p.name}`} title="View Details">
+            <FiEye className="h-3.5 w-3.5" />
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => openEdit(p)} aria-label={`Edit ${p.name}`} title="Edit">
+            <FiEdit2 className="h-3.5 w-3.5" />
+          </Button>
+          <Button variant="danger" size="sm" onClick={() => handleDelete(p.id)} aria-label={`Deactivate ${p.name}`} title="Deactivate">
+            <FiTrash2 className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Products</h1>
-          <p className="text-sm text-zinc-500">
-            Manage retail catalog, pricing, and initial stock
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
-        >
-          <FiPlus className="h-4 w-4" />
-          <span>Add Product</span>
-        </button>
-      </div>
-
-      <input
-        type="search"
-        placeholder="Search by product name or SKU..."
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        className="max-w-sm rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-zinc-900 dark:border-zinc-700 dark:bg-zinc-900"
+      <PageHeader
+        title="Products"
+        subtitle="Manage retail catalog, pricing, and initial stock"
+        actions={
+          <>
+            <ImportExportBar
+              filename="products"
+              importResource="products"
+              templateHeaders={[
+                "name",
+                "sku",
+                "barcode",
+                "selling_price",
+                "cost_price",
+                "category_name",
+                "initial_stock",
+                "min_reorder_point",
+                "description",
+              ]}
+              templateSample={{
+                name: "Iced Mocha",
+                sku: "BEV-MOC-01",
+                barcode: "885000111999",
+                selling_price: 3.5,
+                cost_price: 1.6,
+                category_name: "Beverages",
+                initial_stock: 50,
+                min_reorder_point: 10,
+                description: "Espresso with chocolate & milk",
+              }}
+              exportRows={() =>
+                products.map((p) => ({
+                  id: p.id,
+                  name: p.name,
+                  sku: p.sku,
+                  category: p.category ?? "",
+                  cost_price: Number(p.cost_price),
+                  selling_price: Number(p.price),
+                  stock_on_hand: Number(p.stock_on_hand ?? 0),
+                }))
+              }
+              onImported={loadData}
+            />
+            <Button onClick={openCreate}>
+              <FiPlus className="h-4 w-4" />
+              <span>Add Product</span>
+            </Button>
+          </>
+        }
       />
 
-      <div className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-zinc-200 text-xs text-zinc-500 uppercase dark:border-zinc-800">
-            <tr>
-              <th className="px-4 py-3">Product</th>
-              <th className="px-4 py-3">SKU</th>
-              <th className="px-4 py-3">Category</th>
-              <th className="px-4 py-3 text-right">Cost</th>
-              <th className="px-4 py-3 text-right">Price</th>
-              <th className="px-4 py-3 text-right">Stock</th>
-              <th className="px-4 py-3 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-            {loading ? (
-              <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-zinc-500">
-                  Loading products...
-                </td>
-              </tr>
-            ) : products.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-zinc-500">
-                  No products found.
-                </td>
-              </tr>
-            ) : (
-              products.map((p) => (
-                <tr key={p.id}>
-                  <td className="px-4 py-3 font-medium">
-                    <button
-                      type="button"
-                      onClick={() => handleViewDetail(p.id)}
-                      className="text-left hover:underline"
-                    >
-                      {p.name}
-                    </button>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-zinc-500">
-                    {p.sku}
-                  </td>
-                  <td className="px-4 py-3 text-zinc-500">
-                    {p.category ?? "—"}
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono">
-                    ${Number(p.cost_price).toFixed(2)}
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono font-semibold">
-                    ${Number(p.price).toFixed(2)}
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono">
-                    {Number(p.stock_on_hand ?? 0)}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <div className="inline-flex gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => handleViewDetail(p.id)}
-                        aria-label={`View ${p.name}`}
-                        title="View Details"
-                        className="rounded-lg border border-zinc-300 p-1.5 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                      >
-                        <FiEye className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openEdit(p)}
-                        aria-label={`Edit ${p.name}`}
-                        title="Edit"
-                        className="rounded-lg border border-zinc-300 p-1.5 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                      >
-                        <FiEdit2 className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(p.id)}
-                        aria-label={`Deactivate ${p.name}`}
-                        title="Deactivate"
-                        className="rounded-lg border border-red-300 p-1.5 text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40"
-                      >
-                        <FiTrash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+      <TableToolbar
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search by product name or SKU..."
+        activeFilterCount={categoryFilters.length + stockFilters.length}
+        onClearFilters={() => {
+          setCategoryFilters([]);
+          setStockFilters([]);
+        }}
+        filterContent={
+          <>
+            <div className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-zinc-500">Categories</span>
+              <MultiSelect
+                options={categories.map((c) => ({ value: String(c.id), label: c.name }))}
+                value={categoryFilters}
+                onChange={setCategoryFilters}
+                placeholder="All Categories"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-zinc-500">Stock Status</span>
+              <MultiSelect
+                options={[
+                  { value: "in_stock", label: "In Stock (>10)" },
+                  { value: "low_stock", label: "Low Stock (1-10)" },
+                  { value: "out_of_stock", label: "Out of Stock" },
+                ]}
+                value={stockFilters}
+                onChange={setStockFilters}
+                placeholder="All Stock"
+              />
+            </div>
+          </>
+        }
+        sortOptions={columns
+          .filter((c) => c.sortValue)
+          .map((c) => ({ key: c.key, label: c.header }))}
+        sortKey={sortKey}
+        sortDir={sortDir}
+        onSortChange={(k, d) => {
+          setSortKey(k);
+          setSortDir(d);
+        }}
+      />
 
-      <Modal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title={editing ? `Edit ${editing.name}` : "Add New Product"}
-      >
+      <DataTable
+        columns={columns}
+        data={filteredProducts}
+        rowKey={(p) => p.id}
+        loading={loading}
+        emptyMessage="No products found."
+        sortKey={sortKey}
+        sortDir={sortDir}
+        onSortChange={(k, d) => {
+          setSortKey(k);
+          setSortDir(d);
+        }}
+        selectable
+        bulkActions={(selected, clear) => (
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() =>
+                printBarcodeLabels(
+                  selected.map((p) => ({
+                    name: p.name,
+                    sku: p.sku,
+                    barcode: p.barcode,
+                    price: Number(p.price),
+                  }))
+                )
+              }
+            >
+              <FiPrinter className="h-3.5 w-3.5" />
+              <span>Print Labels</span>
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                exportToExcel(
+                  "products_selected",
+                  selected.map((p) => ({
+                    id: p.id,
+                    name: p.name,
+                    sku: p.sku,
+                    category: p.category ?? "",
+                    cost_price: Number(p.cost_price),
+                    selling_price: Number(p.price),
+                    stock_on_hand: Number(p.stock_on_hand ?? 0),
+                  }))
+                );
+                showToast(`Exported ${selected.length} selected row(s).`, "success");
+              }}
+            >
+              <FiDownload className="h-3.5 w-3.5" />
+              <span>Export</span>
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => handleBulkDelete(selected, clear)}
+            >
+              <FiTrash2 className="h-3.5 w-3.5" />
+              <span>Deactivate</span>
+            </Button>
+          </>
+        )}
+      />
+
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? `Edit ${editing.name}` : "Add New Product"}>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium">Name</label>
-              <input
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium">SKU</label>
-              <input
-                required
-                disabled={Boolean(editing)}
-                value={sku}
-                onChange={(e) => setSku(e.target.value)}
-                className="w-full rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm disabled:opacity-50 dark:border-zinc-700"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium">
-                Selling Price ($)
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                required
-                value={sellingPrice}
-                onChange={(e) => setSellingPrice(e.target.value)}
-                className="w-full rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium">
-                Cost Price ($)
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={costPrice}
-                onChange={(e) => setCostPrice(e.target.value)}
-                className="w-full rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium">Category</label>
-              <select
-                value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value)}
-                className="w-full rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-              >
-                <option value="">Uncategorized</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <Input label="Name" required value={name} onChange={(e) => setName(e.target.value)} />
+            <Input label="SKU" required disabled={Boolean(editing)} value={sku} onChange={(e) => setSku(e.target.value)} />
+            <Input label="Selling Price ($)" type="number" step="0.01" min="0" required value={sellingPrice} onChange={(e) => setSellingPrice(e.target.value)} />
+            <Input label="Cost Price ($)" type="number" step="0.01" min="0" value={costPrice} onChange={(e) => setCostPrice(e.target.value)} />
+            <Select label="Category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+              <option value="">Uncategorized</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </Select>
             {!editing && (
-              <div>
-                <label className="mb-1 block text-xs font-medium">
-                  Initial Stock
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  value={initialStock}
-                  onChange={(e) => setInitialStock(e.target.value)}
-                  className="w-full rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-                />
-              </div>
+              <Input label="Initial Stock" type="number" min="0" value={initialStock} onChange={(e) => setInitialStock(e.target.value)} />
             )}
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium">
-              Description
-            </label>
-            <textarea
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="w-full rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-            />
-          </div>
+          <Textarea label="Description" rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setModalOpen(false)}
-              className="rounded-xl border border-zinc-300 px-4 py-2 text-sm dark:border-zinc-700"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
-            >
-              {saving ? "Saving..." : "Save Product"}
-            </button>
+            <Button variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={saving}>{saving ? "Saving..." : "Save Product"}</Button>
           </div>
         </form>
       </Modal>
 
-      <Modal
-        open={Boolean(detailProduct)}
-        onClose={() => setDetailProduct(null)}
-        title={detailProduct?.name ?? "Product Detail"}
-      >
+      <Modal open={Boolean(detailProduct)} onClose={() => setDetailProduct(null)} title={detailProduct?.name ?? "Product Detail"}>
         {detailProduct && (
           <div className="space-y-2 text-sm">
-            <p>
-              <span className="text-zinc-500">SKU:</span>{" "}
-              <code className="font-mono">{detailProduct.sku}</code>
-            </p>
-            <p>
-              <span className="text-zinc-500">Category:</span>{" "}
-              {detailProduct.category_name ?? "Uncategorized"}
-            </p>
-            <p>
-              <span className="text-zinc-500">Selling Price:</span> $
-              {Number(detailProduct.selling_price ?? 0).toFixed(2)}
-            </p>
-            <p>
-              <span className="text-zinc-500">Cost Price:</span> $
-              {Number(detailProduct.cost_price ?? 0).toFixed(2)}
-            </p>
-            <p>
-              <span className="text-zinc-500">Description:</span>{" "}
-              {detailProduct.description ?? "—"}
-            </p>
+            <p><span className="text-zinc-500">SKU:</span> <code className="font-mono">{detailProduct.sku}</code></p>
+            <p><span className="text-zinc-500">Category:</span> {detailProduct.category_name ?? "Uncategorized"}</p>
+            <p><span className="text-zinc-500">Selling Price:</span> ${Number(detailProduct.selling_price ?? 0).toFixed(2)}</p>
+            <p><span className="text-zinc-500">Cost Price:</span> ${Number(detailProduct.cost_price ?? 0).toFixed(2)}</p>
+            <p><span className="text-zinc-500">Description:</span> {detailProduct.description ?? "—"}</p>
+            <div className="flex justify-end pt-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  printBarcodeLabels([
+                    {
+                      name: detailProduct.name,
+                      sku: detailProduct.sku,
+                      barcode: detailProduct.barcode,
+                      price: Number(detailProduct.selling_price ?? detailProduct.price ?? 0),
+                    },
+                  ])
+                }
+              >
+                <FiPrinter className="h-3.5 w-3.5" />
+                <span>Print Barcode Label</span>
+              </Button>
+            </div>
           </div>
         )}
       </Modal>

@@ -2,7 +2,32 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { FiLogOut, FiX } from "react-icons/fi";
+import type { IconType } from "react-icons";
+import {
+  FiActivity,
+  FiAward,
+  FiBarChart2,
+  FiBox,
+  FiBriefcase,
+  FiClock,
+  FiCreditCard,
+  FiDollarSign,
+  FiFileText,
+  FiGrid,
+  FiLayers,
+  FiLogOut,
+  FiMapPin,
+  FiMonitor,
+  FiPercent,
+  FiSettings,
+  FiShield,
+  FiShoppingBag,
+  FiTag,
+  FiTruck,
+  FiUser,
+  FiUsers,
+  FiX,
+} from "react-icons/fi";
 import { useAuth } from "@/components/AuthProvider";
 import { StatusBadge } from "@/components/StatusBadge";
 import type { UserRole } from "@/lib/types";
@@ -11,11 +36,37 @@ export interface SidebarNavItem {
   href: string;
   label: string;
   roles: UserRole[];
+  icon?: IconType;
 }
 
 export interface SidebarNavGroup {
   title: string;
   items: SidebarNavItem[];
+}
+
+function getIconForHref(href: string): IconType {
+  if (href === "/pos") return FiMonitor;
+  if (href.includes("dashboard")) return FiGrid;
+  if (href.includes("sales")) return FiDollarSign;
+  if (href.includes("shifts")) return FiClock;
+  if (href.includes("purchase-orders")) return FiFileText;
+  if (href.includes("reports")) return FiBarChart2;
+  if (href.includes("expenses")) return FiCreditCard;
+  if (href.includes("audit-logs")) return FiActivity;
+  if (href.includes("promotions")) return FiPercent;
+  if (href.includes("settings")) return FiSettings;
+  if (href.includes("profile")) return FiUser;
+  if (href.includes("products")) return FiBox;
+  if (href.includes("categories")) return FiTag;
+  if (href.includes("brands")) return FiAward;
+  if (href.includes("inventory")) return FiLayers;
+  if (href.includes("customers")) return FiUsers;
+  if (href.includes("suppliers")) return FiTruck;
+  if (href.includes("outlets")) return FiMapPin;
+  if (href.includes("employees")) return FiBriefcase;
+  if (href.includes("users")) return FiShield;
+  if (href.includes("catalog")) return FiShoppingBag;
+  return FiGrid;
 }
 
 export const ADMIN_NAV_GROUPS: SidebarNavGroup[] = [
@@ -37,6 +88,26 @@ export const ADMIN_NAV_GROUPS: SidebarNavGroup[] = [
           "supervisor",
           "cashier",
         ],
+      },
+      {
+        href: "/admin/sales",
+        label: "Sales & Refunds",
+        roles: ["super_admin", "admin", "outlet_manager"],
+      },
+      {
+        href: "/admin/shifts",
+        label: "Shifts & Z-Reports",
+        roles: ["super_admin", "admin", "outlet_manager", "supervisor", "accountant"],
+      },
+      {
+        href: "/admin/reports",
+        label: "Financial Reports",
+        roles: ["super_admin", "admin", "outlet_manager", "accountant"],
+      },
+      {
+        href: "/admin/expenses",
+        label: "Expenses",
+        roles: ["super_admin", "admin", "outlet_manager", "accountant"],
       },
     ],
   },
@@ -62,6 +133,16 @@ export const ADMIN_NAV_GROUPS: SidebarNavGroup[] = [
         href: "/admin/inventory",
         label: "Inventory",
         roles: ["super_admin", "admin", "outlet_manager", "inventory_clerk"],
+      },
+      {
+        href: "/admin/purchase-orders",
+        label: "Purchase Orders",
+        roles: ["super_admin", "admin", "outlet_manager", "inventory_clerk"],
+      },
+      {
+        href: "/admin/promotions",
+        label: "Promotions",
+        roles: ["super_admin", "admin", "outlet_manager"],
       },
     ],
   },
@@ -93,6 +174,21 @@ export const ADMIN_NAV_GROUPS: SidebarNavGroup[] = [
         label: "Users & Roles",
         roles: ["super_admin", "admin"],
       },
+      {
+        href: "/admin/audit-logs",
+        label: "Audit Logs",
+        roles: ["super_admin", "admin"],
+      },
+      {
+        href: "/admin/settings",
+        label: "Settings",
+        roles: ["super_admin", "admin", "outlet_manager"],
+      },
+      {
+        href: "/profile",
+        label: "My Profile",
+        roles: ["super_admin", "admin", "outlet_manager", "supervisor", "cashier", "inventory_clerk", "accountant", "customer"],
+      },
     ],
   },
 ];
@@ -102,12 +198,14 @@ export function SidebarFrame({
   brandHref,
   groups,
   mobileOpen,
+  desktopOpen = true,
   onCloseMobile,
 }: {
   brandLabel: string;
   brandHref: string;
   groups: SidebarNavGroup[];
   mobileOpen: boolean;
+  desktopOpen?: boolean;
   onCloseMobile: () => void;
 }) {
   const { user, logout, hasRole } = useAuth();
@@ -122,13 +220,26 @@ export function SidebarFrame({
   return (
     <>
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex h-screen w-64 shrink-0 flex-col border-r border-zinc-200 bg-white transition-transform lg:sticky lg:top-0 lg:translate-x-0 dark:border-zinc-800 dark:bg-zinc-900 ${
-          mobileOpen ? "translate-x-0" : "-translate-x-full"
-        }`}
+        className={`fixed inset-y-0 left-0 z-40 flex h-screen shrink-0 flex-col border-r border-zinc-200 bg-white transition-all duration-200 lg:sticky lg:top-0 lg:translate-x-0 dark:border-zinc-800 dark:bg-zinc-900 ${
+          mobileOpen ? "w-64 translate-x-0" : "w-64 -translate-x-full"
+        } ${desktopOpen ? "lg:w-64" : "lg:w-16"}`}
       >
-        <div className="flex h-14 shrink-0 items-center justify-between border-b border-zinc-200 px-5 dark:border-zinc-800">
-          <Link href={brandHref} className="text-base font-bold tracking-tight">
-            {brandLabel}
+        <div
+          className={`flex h-14 shrink-0 items-center border-b border-zinc-200 dark:border-zinc-800 ${
+            desktopOpen ? "justify-between px-5" : "justify-between px-5 lg:justify-center lg:px-2"
+          }`}
+        >
+          <Link
+            href={brandHref}
+            title={brandLabel}
+            className="truncate text-base font-bold tracking-tight"
+          >
+            <span className={desktopOpen ? "" : "lg:hidden"}>{brandLabel}</span>
+            {!desktopOpen && (
+              <span className="hidden text-xs font-extrabold lg:inline">
+                POS
+              </span>
+            )}
           </Link>
           <button
             type="button"
@@ -140,7 +251,7 @@ export function SidebarFrame({
           </button>
         </div>
 
-        <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-3">
+        <nav className="flex-1 space-y-4 overflow-y-auto px-2.5 py-3">
           {groups.map((group) => {
             const visibleItems = group.items.filter((item) =>
               hasRole(item.roles)
@@ -149,7 +260,11 @@ export function SidebarFrame({
 
             return (
               <div key={group.title}>
-                <p className="mb-1 px-3 text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">
+                <p
+                  className={`mb-1 px-3 text-[11px] font-semibold tracking-wider text-zinc-400 uppercase ${
+                    desktopOpen ? "" : "lg:hidden"
+                  }`}
+                >
                   {group.title}
                 </p>
                 <ul className="space-y-0.5">
@@ -157,18 +272,31 @@ export function SidebarFrame({
                     const active =
                       pathname === item.href ||
                       pathname.startsWith(`${item.href}/`);
+                    const Icon = item.icon ?? getIconForHref(item.href);
+
                     return (
                       <li key={item.href}>
                         <Link
                           href={item.href}
+                          title={item.label}
+                          aria-label={item.label}
                           onClick={onCloseMobile}
-                          className={`block rounded-xl px-3 py-1.5 text-sm font-medium transition ${
+                          className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition ${
+                            desktopOpen ? "" : "lg:justify-center lg:px-0"
+                          } ${
                             active
                               ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
                               : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
                           }`}
                         >
-                          {item.label}
+                          <Icon className="h-4 w-4 shrink-0" />
+                          <span
+                            className={`truncate ${
+                              desktopOpen ? "" : "lg:hidden"
+                            }`}
+                          >
+                            {item.label}
+                          </span>
                         </Link>
                       </li>
                     );
@@ -180,7 +308,11 @@ export function SidebarFrame({
         </nav>
 
         <div className="shrink-0 border-t border-zinc-200 p-3 dark:border-zinc-800">
-          <div className="mb-2.5 flex flex-col gap-1">
+          <div
+            className={`mb-2.5 flex flex-col gap-1 ${
+              desktopOpen ? "" : "lg:hidden"
+            }`}
+          >
             <p className="truncate text-sm font-semibold">{user?.name}</p>
             <div className="flex items-center gap-2">
               <StatusBadge label={user?.role ?? "staff"} tone="info" />
@@ -196,8 +328,8 @@ export function SidebarFrame({
             title="Sign Out"
             className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-300 px-3 py-1.5 text-sm font-medium text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
           >
-            <FiLogOut className="h-4 w-4" />
-            <span>Sign Out</span>
+            <FiLogOut className="h-4 w-4 shrink-0" />
+            <span className={desktopOpen ? "" : "lg:hidden"}>Sign Out</span>
           </button>
         </div>
       </aside>
@@ -214,9 +346,11 @@ export function SidebarFrame({
 
 export function AdminSidebar({
   mobileOpen,
+  desktopOpen = true,
   onCloseMobile,
 }: {
   mobileOpen: boolean;
+  desktopOpen?: boolean;
   onCloseMobile: () => void;
 }) {
   return (
@@ -225,6 +359,7 @@ export function AdminSidebar({
       brandHref="/admin/dashboard"
       groups={ADMIN_NAV_GROUPS}
       mobileOpen={mobileOpen}
+      desktopOpen={desktopOpen}
       onCloseMobile={onCloseMobile}
     />
   );

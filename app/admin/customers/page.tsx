@@ -1,14 +1,17 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { FiEdit2, FiPlus, FiTrash2 } from "react-icons/fi";
+import { FiDownload, FiEdit2, FiPlus, FiTrash2 } from "react-icons/fi";
 import { useToast } from "@/components/ToastProvider";
 import {
   Button,
   DataTable,
+  ImportExportBar,
   Input,
   Modal,
   PageHeader,
+  Select,
+  TableToolbar,
   type Column,
 } from "@/components/ui";
 import {
@@ -17,12 +20,16 @@ import {
   getCustomers,
   updateCustomer,
 } from "@/lib/api";
+import { exportToExcel } from "@/lib/spreadsheet";
 import type { Customer } from "@/lib/types";
 
 export default function AdminCustomersPage() {
   const { showToast } = useToast();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [search, setSearch] = useState("");
+  const [loyaltyFilter, setLoyaltyFilter] = useState("");
+  const [sortKey, setSortKey] = useState<string | null>(null);
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Customer | null>(null);
@@ -125,6 +132,7 @@ export default function AdminCustomersPage() {
     {
       key: "code",
       header: "Code",
+      sortValue: (c) => c.code,
       render: (c) => (
         <span className="font-mono text-xs text-zinc-500">{c.code}</span>
       ),
@@ -132,6 +140,7 @@ export default function AdminCustomersPage() {
     {
       key: "name",
       header: "Name",
+      sortValue: (c) => c.name,
       render: (c) => <span className="font-medium">{c.name}</span>,
     },
     {
@@ -148,12 +157,14 @@ export default function AdminCustomersPage() {
       key: "points",
       header: "Points",
       align: "right",
+      sortValue: (c) => c.loyalty_points,
       render: (c) => <span className="font-mono">{c.loyalty_points}</span>,
     },
     {
       key: "spent",
       header: "Total Spent",
       align: "right",
+      sortValue: (c) => Number(c.total_spent),
       render: (c) => (
         <span className="font-mono">${Number(c.total_spent).toFixed(2)}</span>
       ),
@@ -193,27 +204,132 @@ export default function AdminCustomersPage() {
         title="Customers"
         subtitle="Customer directory and loyalty points"
         actions={
-          <Button onClick={openCreate} aria-label="Add Customer" title="Add Customer">
-            <FiPlus className="h-4 w-4" />
-            <span>Add Customer</span>
-          </Button>
+          <>
+            <ImportExportBar
+              filename="customers"
+              importResource="customers"
+              templateHeaders={["name", "email", "phone", "address", "loyalty_points"]}
+              templateSample={{
+                name: "Sokha Meas",
+                email: "sokha@example.com",
+                phone: "+855 12 345 678",
+                address: "Phnom Penh",
+                loyalty_points: 50,
+              }}
+              exportRows={() =>
+                customers.map((c) => ({
+                  code: c.code,
+                  name: c.name,
+                  email: c.email ?? "",
+                  phone: c.phone ?? "",
+                  address: c.address ?? "",
+                  loyalty_points: c.loyalty_points,
+                  total_spent: Number(c.total_spent),
+                }))
+              }
+              onImported={loadData}
+            />
+            <Button onClick={openCreate} aria-label="Add Customer" title="Add Customer">
+              <FiPlus className="h-4 w-4" />
+              <span>Add Customer</span>
+            </Button>
+          </>
         }
       />
 
-      <Input
-        type="search"
-        placeholder="Search by name, code, phone, or email..."
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        className="max-w-sm bg-white dark:bg-zinc-900"
+      <TableToolbar
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search by name, code, phone, or email..."
+        activeFilterCount={loyaltyFilter ? 1 : 0}
+        onClearFilters={() => setLoyaltyFilter("")}
+        filterContent={
+          <Select
+            label="Loyalty"
+            value={loyaltyFilter}
+            onChange={(e) => setLoyaltyFilter(e.target.value)}
+          >
+            <option value="">All Customers</option>
+            <option value="with_points">With Points (&gt;0)</option>
+            <option value="no_points">No Points (0)</option>
+          </Select>
+        }
+        sortOptions={columns
+          .filter((c) => c.sortValue)
+          .map((c) => ({ key: c.key, label: c.header }))}
+        sortKey={sortKey}
+        sortDir={sortDir}
+        onSortChange={(k, d) => {
+          setSortKey(k);
+          setSortDir(d);
+        }}
       />
 
       <DataTable
         columns={columns}
-        data={customers}
+        data={
+          loyaltyFilter === "with_points"
+            ? customers.filter((c) => c.loyalty_points > 0)
+            : loyaltyFilter === "no_points"
+              ? customers.filter((c) => c.loyalty_points === 0)
+              : customers
+        }
         rowKey={(c) => c.id}
         loading={loading}
         emptyMessage="No customers found."
+        sortKey={sortKey}
+        sortDir={sortDir}
+        onSortChange={(k, d) => {
+          setSortKey(k);
+          setSortDir(d);
+        }}
+        selectable
+        bulkActions={(selected, clear) => (
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                exportToExcel(
+                  "customers_selected",
+                  selected.map((c) => ({
+                    code: c.code,
+                    name: c.name,
+                    phone: c.phone ?? "",
+                    email: c.email ?? "",
+                    loyalty_points: c.loyalty_points,
+                    total_spent: Number(c.total_spent),
+                  }))
+                );
+                showToast(`Exported ${selected.length} selected row(s).`, "success");
+              }}
+            >
+              <FiDownload className="h-3.5 w-3.5" />
+              <span>Export</span>
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={async () => {
+                if (!confirm(`Delete ${selected.length} selected customer(s)?`)) return;
+                try {
+                  await Promise.all(selected.map((c) => deleteCustomer(c.id)));
+                  showToast(`${selected.length} customer(s) deleted.`, "info");
+                  clear();
+                  loadData();
+                } catch (err) {
+                  showToast(
+                    err instanceof Error ? err.message : "Failed to delete selected customers.",
+                    "error"
+                  );
+                }
+              }}
+            >
+              <FiTrash2 className="h-3.5 w-3.5" />
+              <span>Delete</span>
+            </Button>
+          </>
+        )}
       />
 
       <Modal

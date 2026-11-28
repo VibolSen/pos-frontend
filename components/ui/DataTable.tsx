@@ -1,9 +1,14 @@
-import type { ReactNode } from "react";
+"use client";
+
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { FiArrowDown, FiArrowUp, FiChevronLeft, FiChevronRight, FiX } from "react-icons/fi";
+import { LuArrowUpDown } from "react-icons/lu";
 
 export interface Column<T> {
   key: string;
   header: string;
   align?: "left" | "right";
+  sortValue?: (row: T) => string | number | null | undefined;
   render: (row: T) => ReactNode;
 }
 
@@ -13,63 +18,348 @@ export function DataTable<T>({
   rowKey,
   loading = false,
   emptyMessage = "No records found.",
+  selectable = false,
+  bulkActions,
+  sortKey: controlledSortKey,
+  sortDir: controlledSortDir,
+  onSortChange,
+  paginated = true,
+  defaultPageSize = 10,
 }: {
   columns: Column<T>[];
   data: T[];
   rowKey: (row: T) => string | number;
   loading?: boolean;
   emptyMessage?: string;
+  selectable?: boolean;
+  bulkActions?: (selectedRows: T[], clearSelection: () => void) => ReactNode;
+  sortKey?: string | null;
+  sortDir?: "asc" | "desc";
+  onSortChange?: (key: string | null, dir: "asc" | "desc") => void;
+  paginated?: boolean;
+  defaultPageSize?: number;
 }) {
+  const [internalSortKey, setInternalSortKey] = useState<string | null>(null);
+  const [internalSortDir, setInternalSortDir] = useState<"asc" | "desc">("asc");
+  const [selectedKeys, setSelectedKeys] = useState<Set<string | number>>(new Set());
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(defaultPageSize);
+  const headerCheckboxRef = useRef<HTMLInputElement | null>(null);
+
+  const sortKey = controlledSortKey !== undefined ? controlledSortKey : internalSortKey;
+  const sortDir = controlledSortDir !== undefined ? controlledSortDir : internalSortDir;
+
+  const enableSelection = selectable || Boolean(bulkActions);
+
+  function handleSort(col: Column<T>) {
+    if (!col.sortValue) return;
+    let nextKey: string | null = col.key;
+    let nextDir: "asc" | "desc" = "asc";
+    if (sortKey !== col.key) {
+      nextKey = col.key;
+      nextDir = "asc";
+    } else if (sortDir === "asc") {
+      nextKey = col.key;
+      nextDir = "desc";
+    } else {
+      nextKey = null;
+      nextDir = "asc";
+    }
+    if (onSortChange) {
+      onSortChange(nextKey, nextDir);
+    } else {
+      setInternalSortKey(nextKey);
+      setInternalSortDir(nextDir);
+    }
+  }
+
+  const sortedData = useMemo(() => {
+    if (!sortKey) return data;
+    const col = columns.find((c) => c.key === sortKey);
+    if (!col?.sortValue) return data;
+
+    const getVal = col.sortValue;
+    return [...data].sort((a, b) => {
+      const av = getVal(a);
+      const bv = getVal(b);
+      if (av == null && bv == null) return 0;
+      if (av == null) return 1;
+      if (bv == null) return -1;
+
+      let cmp = 0;
+      if (typeof av === "number" && typeof bv === "number") {
+        cmp = av - bv;
+      } else {
+        cmp = String(av).localeCompare(String(bv), undefined, {
+          numeric: true,
+          sensitivity: "base",
+        });
+      }
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+  }, [data, columns, sortKey, sortDir]);
+
+  const validKeys = useMemo(() => {
+    const keys = new Set<string | number>();
+    for (const row of sortedData) {
+      keys.add(rowKey(row));
+    }
+    return keys;
+  }, [sortedData, rowKey]);
+
+  const activeSelectedKeys = useMemo(() => {
+    const next = new Set<string | number>();
+    for (const k of selectedKeys) {
+      if (validKeys.has(k)) next.add(k);
+    }
+    return next;
+  }, [selectedKeys, validKeys]);
+
+  const selectedRows = useMemo(
+    () => sortedData.filter((row) => activeSelectedKeys.has(rowKey(row))),
+    [sortedData, activeSelectedKeys, rowKey]
+  );
+
+  const allSelected =
+    sortedData.length > 0 && activeSelectedKeys.size === sortedData.length;
+  const someSelected =
+    activeSelectedKeys.size > 0 && activeSelectedKeys.size < sortedData.length;
+
+  useEffect(() => {
+    if (headerCheckboxRef.current) {
+      headerCheckboxRef.current.indeterminate = someSelected;
+    }
+  }, [someSelected]);
+
+  function toggleAll() {
+    if (allSelected) {
+      setSelectedKeys(new Set());
+    } else {
+      setSelectedKeys(new Set(sortedData.map((r) => rowKey(r))));
+    }
+  }
+
+  function toggleRow(key: string | number) {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  function clearSelection() {
+    setSelectedKeys(new Set());
+  }
+
+  const totalPages = Math.max(1, Math.ceil(sortedData.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+
+  const visibleData = useMemo(() => {
+    if (!paginated) return sortedData;
+    const start = (safePage - 1) * pageSize;
+    return sortedData.slice(start, start + pageSize);
+  }, [paginated, sortedData, safePage, pageSize]);
+
+  const totalColumns = columns.length + (enableSelection ? 1 : 0);
+
   return (
-    <div className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-      <table className="w-full text-left text-sm">
-        <thead className="border-b border-zinc-200 text-xs text-zinc-500 uppercase dark:border-zinc-800">
-          <tr>
-            {columns.map((col) => (
-              <th
-                key={col.key}
-                className={`px-4 py-3 ${col.align === "right" ? "text-right" : ""}`}
-              >
-                {col.header}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-          {loading ? (
+    <div className="flex flex-col gap-3">
+      {enableSelection && selectedRows.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/90 px-4 py-2.5 text-sm dark:border-emerald-900/60 dark:bg-emerald-950/40">
+          <div className="flex items-center gap-2 font-medium text-emerald-900 dark:text-emerald-200">
+            <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-emerald-600 px-2 text-xs font-semibold text-white">
+              {selectedRows.length}
+            </span>
+            <span>selected</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {bulkActions?.(selectedRows, clearSelection)}
+            <button
+              type="button"
+              onClick={clearSelection}
+              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition hover:bg-white/70 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white"
+            >
+              <FiX className="h-3.5 w-3.5" />
+              <span>Clear</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-zinc-200 text-xs text-zinc-500 uppercase dark:border-zinc-800">
             <tr>
-              <td
-                colSpan={columns.length}
-                className="px-4 py-8 text-center text-zinc-500"
-              >
-                Loading...
-              </td>
-            </tr>
-          ) : data.length === 0 ? (
-            <tr>
-              <td
-                colSpan={columns.length}
-                className="px-4 py-8 text-center text-zinc-500"
-              >
-                {emptyMessage}
-              </td>
-            </tr>
-          ) : (
-            data.map((row) => (
-              <tr key={rowKey(row)}>
-                {columns.map((col) => (
-                  <td
+              {enableSelection && (
+                <th className="w-10 px-4 py-3">
+                  <input
+                    ref={headerCheckboxRef}
+                    type="checkbox"
+                    checked={allSelected}
+                    onChange={toggleAll}
+                    disabled={sortedData.length === 0 || loading}
+                    aria-label="Select all rows"
+                    className="h-4 w-4 cursor-pointer rounded border-zinc-300 accent-emerald-600 dark:border-zinc-600"
+                  />
+                </th>
+              )}
+              {columns.map((col) => {
+                const isSortable = Boolean(col.sortValue);
+                const isActive = sortKey === col.key;
+
+                return (
+                  <th
                     key={col.key}
                     className={`px-4 py-3 ${col.align === "right" ? "text-right" : ""}`}
                   >
-                    {col.render(row)}
-                  </td>
-                ))}
+                    {isSortable ? (
+                      <button
+                        type="button"
+                        onClick={() => handleSort(col)}
+                        className={`inline-flex items-center gap-1 font-semibold uppercase transition hover:text-zinc-900 dark:hover:text-zinc-100 ${col.align === "right" ? "flex-row-reverse" : ""
+                          }`}
+                      >
+                        <span>{col.header}</span>
+                        {isActive ? (
+                          sortDir === "asc" ? (
+                            <FiArrowUp className="h-3.5 w-3.5" />
+                          ) : (
+                            <FiArrowDown className="h-3.5 w-3.5" />
+                          )
+                        ) : (
+                          <LuArrowUpDown className="h-3 w-3 opacity-40" />
+                        )}
+                      </button>
+                    ) : (
+                      col.header
+                    )}
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+            {loading ? (
+              <tr>
+                <td
+                  colSpan={totalColumns}
+                  className="px-4 py-8 text-center text-zinc-500"
+                >
+                  Loading...
+                </td>
               </tr>
-            ))
-          )}
-        </tbody>
-      </table>
+            ) : sortedData.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={totalColumns}
+                  className="px-4 py-8 text-center text-zinc-500"
+                >
+                  {emptyMessage}
+                </td>
+              </tr>
+            ) : (
+              visibleData.map((row) => {
+                const key = rowKey(row);
+                const isSelected = activeSelectedKeys.has(key);
+                return (
+                  <tr
+                    key={key}
+                    className={
+                      isSelected
+                        ? "bg-emerald-50/50 dark:bg-emerald-950/20"
+                        : "hover:bg-zinc-50/60 dark:hover:bg-zinc-800/40"
+                    }
+                  >
+                    {enableSelection && (
+                      <td className="w-10 px-4 py-3">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleRow(key)}
+                          aria-label={`Select row ${key}`}
+                          className="h-4 w-4 cursor-pointer rounded border-zinc-300 accent-emerald-600 dark:border-zinc-600"
+                        />
+                      </td>
+                    )}
+                    {columns.map((col) => (
+                      <td
+                        key={col.key}
+                        className={`px-4 py-3 ${col.align === "right" ? "text-right" : ""}`}
+                      >
+                        {col.render(row)}
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {paginated && !loading && sortedData.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-1 text-xs text-zinc-500 dark:text-zinc-400">
+          <div>
+            Showing{" "}
+            <span className="font-semibold text-zinc-800 dark:text-zinc-200">
+              {(safePage - 1) * pageSize + 1}
+            </span>
+            –
+            <span className="font-semibold text-zinc-800 dark:text-zinc-200">
+              {Math.min(safePage * pageSize, sortedData.length)}
+            </span>{" "}
+            of{" "}
+            <span className="font-semibold text-zinc-800 dark:text-zinc-200">
+              {sortedData.length}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <label className="flex items-center gap-1.5">
+              <span>Rows:</span>
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setPage(1);
+                }}
+                className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+              >
+                {[10, 25, 50, 100].map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setPage(safePage - 1)}
+                aria-label="Previous page"
+                className="rounded-lg border border-zinc-200 bg-white p-1.5 text-zinc-700 transition hover:bg-zinc-50 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                <FiChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <span className="px-2 font-medium text-zinc-700 dark:text-zinc-300">
+                {safePage} / {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setPage(safePage + 1)}
+                aria-label="Next page"
+                className="rounded-lg border border-zinc-200 bg-white p-1.5 text-zinc-700 transition hover:bg-zinc-50 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                <FiChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

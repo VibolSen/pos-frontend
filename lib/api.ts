@@ -1,24 +1,37 @@
 import type {
   ActiveShiftData,
+  AuditLog,
   Brand,
   Category,
   CheckoutResponse,
   Customer,
+  CustomerOrder,
   DashboardCharts,
   DashboardSummary,
   DashboardWidgets,
   Department,
   Employee,
+  Expense,
   ExpiredProduct,
+  FinancialReport,
   HeldCart,
   HeldCartItem,
   InventoryBalance,
   InventoryMovement,
   Outlet,
   Product,
+  Promotion,
+  PurchaseOrder,
+  PurchaseOrderItem,
   RoleMatrix,
+  SaleLine,
+  SaleRecord,
   Shift,
+  ShiftHistoryItem,
+  ShiftZReport,
+  StockTransfer,
   Supplier,
+  SystemSettings,
   User,
 } from "./types";
 
@@ -244,9 +257,12 @@ export async function submitSale(payload: {
   idempotency_key: string;
   items: Array<{ product_id: number; variant_id?: number | null; quantity: number }>;
   tender_type: string;
+  payments?: Array<{ tender_type: "cash" | "khqr" | "aba_payway"; amount: number }>;
   currency?: "USD" | "KHR";
   tax_total?: number;
   discount_total?: number;
+  customer_id?: number;
+  redeem_points?: number;
 }) {
   return apiFetch<{
     status: string;
@@ -255,6 +271,94 @@ export async function submitSale(payload: {
   }>("/sales", {
     method: "POST",
     body: JSON.stringify(payload),
+  });
+}
+
+export async function getSales(params?: {
+  outlet_id?: number;
+  status?: string;
+  q?: string;
+}) {
+  const qs = new URLSearchParams();
+  if (params?.outlet_id) qs.set("outlet_id", String(params.outlet_id));
+  if (params?.status) qs.set("status", params.status);
+  if (params?.q) qs.set("q", params.q);
+  const query = qs.toString();
+  return apiFetch<{ status: string; data: SaleRecord[] }>(
+    `/sales${query ? `?${query}` : ""}`
+  );
+}
+
+export async function getSaleDetail(id: number) {
+  return apiFetch<{
+    status: string;
+    data: { sale: SaleRecord; lines: SaleLine[] };
+  }>(`/sales/${id}`);
+}
+
+export async function refundSale(
+  id: number,
+  payload: { reason: string; amount?: number }
+) {
+  return apiFetch<{ status: string; message: string }>(`/sales/${id}/refund`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function voidSale(id: number, payload: { reason: string }) {
+  return apiFetch<{ status: string; message: string }>(`/sales/${id}/void`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getStockTransfers(outletId?: number) {
+  return apiFetch<{ status: string; data: StockTransfer[] }>(
+    `/inventory/transfers${outletId ? `?outlet_id=${outletId}` : ""}`
+  );
+}
+
+export async function createStockTransfer(payload: {
+  from_outlet_id: number;
+  to_outlet_id: number;
+  notes?: string;
+  items: Array<{ product_id: number; quantity: number }>;
+}) {
+  return apiFetch<{
+    status: string;
+    message: string;
+    data: { id: number; transfer_number: string };
+  }>("/inventory/transfers", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function receiveStockTransfer(id: number) {
+  return apiFetch<{ status: string; message: string }>(
+    `/inventory/transfers/${id}/receive`,
+    { method: "POST" }
+  );
+}
+
+export async function importRows(
+  resource:
+    | "products"
+    | "categories"
+    | "brands"
+    | "customers"
+    | "suppliers"
+    | "employees",
+  rows: Record<string, unknown>[]
+) {
+  return apiFetch<{
+    status: string;
+    message: string;
+    data: { created: number; updated: number; skipped: number };
+  }>(`/import/${resource}`, {
+    method: "POST",
+    body: JSON.stringify({ rows }),
   });
 }
 
@@ -736,4 +840,254 @@ export async function deleteUser(id: number) {
   return apiFetch<{ status: string; message: string }>(`/users/${id}`, {
     method: "DELETE",
   });
+}
+
+export async function getShifts(params?: {
+  outlet_id?: number;
+  status?: string;
+  q?: string;
+}) {
+  const qs = new URLSearchParams();
+  if (params?.outlet_id) qs.set("outlet_id", String(params.outlet_id));
+  if (params?.status) qs.set("status", params.status);
+  if (params?.q) qs.set("q", params.q);
+  const query = qs.toString();
+  return apiFetch<{ status: string; data: ShiftHistoryItem[] }>(
+    `/shifts${query ? `?${query}` : ""}`
+  );
+}
+
+export async function getShiftZReport(id: number) {
+  return apiFetch<{ status: string; data: ShiftZReport }>(
+    `/shifts/${id}/z-report`
+  );
+}
+
+export async function getPurchaseOrders(params?: {
+  outlet_id?: number;
+  status?: string;
+  q?: string;
+}) {
+  const qs = new URLSearchParams();
+  if (params?.outlet_id) qs.set("outlet_id", String(params.outlet_id));
+  if (params?.status) qs.set("status", params.status);
+  if (params?.q) qs.set("q", params.q);
+  const query = qs.toString();
+  return apiFetch<{ status: string; data: PurchaseOrder[] }>(
+    `/purchase-orders${query ? `?${query}` : ""}`
+  );
+}
+
+export async function getPurchaseOrder(id: number) {
+  return apiFetch<{
+    status: string;
+    data: { order: PurchaseOrder; items: PurchaseOrderItem[] };
+  }>(`/purchase-orders/${id}`);
+}
+
+export async function createPurchaseOrder(payload: {
+  outlet_id?: number;
+  supplier_id: number;
+  status?: "draft" | "ordered";
+  expected_date?: string;
+  notes?: string;
+  items: Array<{ product_id: number; quantity: number; unit_cost: number }>;
+}) {
+  return apiFetch<{
+    status: string;
+    message: string;
+    data: { id: number; po_number: string };
+  }>("/purchase-orders", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function receivePurchaseOrder(
+  id: number,
+  items?: Array<{ id: number; receive_qty: number }>
+) {
+  return apiFetch<{ status: string; message: string }>(
+    `/purchase-orders/${id}/receive`,
+    {
+      method: "POST",
+      body: JSON.stringify(items ? { items } : {}),
+    }
+  );
+}
+
+export async function getFinancialReport(params?: {
+  from?: string;
+  to?: string;
+  outlet_id?: number;
+}) {
+  const qs = new URLSearchParams();
+  if (params?.from) qs.set("from", params.from);
+  if (params?.to) qs.set("to", params.to);
+  if (params?.outlet_id) qs.set("outlet_id", String(params.outlet_id));
+  const query = qs.toString();
+  return apiFetch<{ status: string; data: FinancialReport }>(
+    `/reports/financial${query ? `?${query}` : ""}`
+  );
+}
+
+export async function getPromotions(q?: string) {
+  return apiFetch<{ status: string; data: Promotion[] }>(
+    `/promotions${q ? `?q=${encodeURIComponent(q)}` : ""}`
+  );
+}
+
+export async function createPromotion(payload: {
+  name: string;
+  code: string;
+  type: "percentage" | "fixed";
+  value: number;
+  min_spend?: number;
+  is_active?: boolean;
+  starts_at?: string | null;
+  ends_at?: string | null;
+}) {
+  return apiFetch<{ status: string; message: string; data: Promotion }>(
+    "/promotions",
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}
+
+export async function updatePromotion(
+  id: number,
+  payload: Partial<{
+    name: string;
+    code: string;
+    type: "percentage" | "fixed";
+    value: number;
+    min_spend: number;
+    is_active: boolean;
+    starts_at: string | null;
+    ends_at: string | null;
+  }>
+) {
+  return apiFetch<{ status: string; message: string; data: Promotion }>(
+    `/promotions/${id}`,
+    { method: "PUT", body: JSON.stringify(payload) }
+  );
+}
+
+export async function deletePromotion(id: number) {
+  return apiFetch<{ status: string; message: string }>(`/promotions/${id}`, {
+    method: "DELETE",
+  });
+}
+
+export async function validatePromoCode(code: string, subtotal: number) {
+  return apiFetch<{
+    status: string;
+    data: { promotion: Promotion; discount_amount: number };
+  }>("/promotions/validate", {
+    method: "POST",
+    body: JSON.stringify({ code, subtotal }),
+  });
+}
+
+export async function getPosCustomers(q?: string) {
+  return apiFetch<{ status: string; data: Customer[] }>(
+    `/pos/customers${q ? `?q=${encodeURIComponent(q)}` : ""}`
+  );
+}
+
+export async function getSettings() {
+  return apiFetch<{ status: string; data: SystemSettings }>("/settings");
+}
+
+export async function updateSettings(payload: Partial<SystemSettings>) {
+  return apiFetch<{ status: string; message: string; data: SystemSettings }>(
+    "/settings",
+    { method: "PUT", body: JSON.stringify(payload) }
+  );
+}
+
+export async function updateMyProfile(payload: {
+  name: string;
+  email: string;
+  new_password?: string;
+}) {
+  return apiFetch<{ status: string; message: string; data: User }>(
+    "/me/profile",
+    { method: "PUT", body: JSON.stringify(payload) }
+  );
+}
+
+export async function getExpenses(params?: {
+  outlet_id?: number;
+  category?: string;
+  q?: string;
+}) {
+  const qs = new URLSearchParams();
+  if (params?.outlet_id) qs.set("outlet_id", String(params.outlet_id));
+  if (params?.category) qs.set("category", params.category);
+  if (params?.q) qs.set("q", params.q);
+  const query = qs.toString();
+  return apiFetch<{ status: string; data: Expense[] }>(
+    `/expenses${query ? `?${query}` : ""}`
+  );
+}
+
+export async function createExpense(payload: {
+  outlet_id?: number;
+  category: string;
+  title: string;
+  amount: number;
+  expense_date: string;
+  notes?: string;
+}) {
+  return apiFetch<{ status: string; message: string; data: Expense }>(
+    "/expenses",
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}
+
+export async function updateExpense(
+  id: number,
+  payload: Partial<{
+    category: string;
+    title: string;
+    amount: number;
+    expense_date: string;
+    notes: string;
+  }>
+) {
+  return apiFetch<{ status: string; message: string; data: Expense }>(
+    `/expenses/${id}`,
+    { method: "PUT", body: JSON.stringify(payload) }
+  );
+}
+
+export async function deleteExpense(id: number) {
+  return apiFetch<{ status: string; message: string }>(`/expenses/${id}`, {
+    method: "DELETE",
+  });
+}
+
+export async function getAuditLogs(params?: { action?: string; q?: string }) {
+  const qs = new URLSearchParams();
+  if (params?.action) qs.set("action", params.action);
+  if (params?.q) qs.set("q", params.q);
+  const query = qs.toString();
+  return apiFetch<{ status: string; data: AuditLog[] }>(
+    `/audit-logs${query ? `?${query}` : ""}`
+  );
+}
+
+export async function getMyCustomerOrders() {
+  return apiFetch<{ status: string; data: CustomerOrder[] }>("/customer/orders");
+}
+
+export async function placeCustomerOrder(payload: {
+  outlet_id?: number;
+  notes?: string;
+  items: Array<{ product_id: number; quantity: number }>;
+}) {
+  return apiFetch<{ status: string; message: string; data: CustomerOrder }>(
+    "/customer/orders",
+    { method: "POST", body: JSON.stringify(payload) }
+  );
 }

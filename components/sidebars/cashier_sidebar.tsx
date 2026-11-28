@@ -14,9 +14,11 @@ export const CASHIER_NAV_GROUPS: SidebarNavGroup[] = [
 
 export function CashierSidebar({
   mobileOpen,
+  desktopOpen = true,
   onCloseMobile,
 }: {
   mobileOpen: boolean;
+  desktopOpen?: boolean;
   onCloseMobile: () => void;
 }) {
   return (
@@ -25,6 +27,7 @@ export function CashierSidebar({
       brandHref="/cashier/dashboard"
       groups={CASHIER_NAV_GROUPS}
       mobileOpen={mobileOpen}
+      desktopOpen={desktopOpen}
       onCloseMobile={onCloseMobile}
     />
   );

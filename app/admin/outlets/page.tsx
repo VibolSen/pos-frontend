@@ -1,22 +1,20 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
-import { FiEdit2, FiPlus, FiTrash2 } from "react-icons/fi";
-import { Modal } from "@/components/Modal";
-import { StatusBadge } from "@/components/StatusBadge";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FiDownload, FiEdit2, FiPlus, FiTrash2 } from "react-icons/fi";
 import { useToast } from "@/components/ToastProvider";
-import {
-  createOutlet,
-  deleteOutlet,
-  getOutlets,
-  updateOutlet,
-} from "@/lib/api";
+import { Button, DataTable, Input, Modal, PageHeader, Select, StatusBadge, TableToolbar, type Column } from "@/components/ui";
+import { createOutlet, deleteOutlet, getOutlets, updateOutlet } from "@/lib/api";
+import { exportToExcel } from "@/lib/spreadsheet";
 import type { Outlet } from "@/lib/types";
 
 export default function AdminOutletsPage() {
   const { showToast } = useToast();
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [sortKey, setSortKey] = useState<string | null>(null);
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Outlet | null>(null);
@@ -34,10 +32,7 @@ export default function AdminOutletsPage() {
       const res = await getOutlets(search || undefined);
       setOutlets(res.data);
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Failed to load outlets.",
-        "error"
-      );
+      showToast(err instanceof Error ? err.message : "Failed to load outlets.", "error");
     } finally {
       setLoading(false);
     }
@@ -97,10 +92,7 @@ export default function AdminOutletsPage() {
       setModalOpen(false);
       loadData();
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Failed to save outlet.",
-        "error"
-      );
+      showToast(err instanceof Error ? err.message : "Failed to save outlet.", "error");
     } finally {
       setSaving(false);
     }
@@ -113,177 +105,143 @@ export default function AdminOutletsPage() {
       showToast("Outlet deactivated.", "info");
       loadData();
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Failed to deactivate outlet.",
-        "error"
-      );
+      showToast(err instanceof Error ? err.message : "Failed to deactivate outlet.", "error");
     }
   }
 
+  const filteredOutlets = useMemo(() => {
+    if (!statusFilter) return outlets;
+    return outlets.filter((o) => (statusFilter === "active" ? o.is_active : !o.is_active));
+  }, [outlets, statusFilter]);
+
+  const columns: Column<Outlet>[] = [
+    { key: "code", header: "Code", sortValue: (o) => o.code, render: (o) => <span className="font-mono text-xs text-zinc-500">{o.code}</span> },
+    { key: "name", header: "Name", sortValue: (o) => o.name, render: (o) => <span className="font-medium">{o.name}</span> },
+    { key: "phone", header: "Phone", render: (o) => <span className="text-zinc-500">{o.phone ?? "—"}</span> },
+    { key: "staff", header: "Staff", align: "right", sortValue: (o) => o.staff_count ?? 0, render: (o) => <span className="font-mono">{o.staff_count ?? 0}</span> },
+    { key: "reg", header: "Registers", align: "right", sortValue: (o) => o.registers_count ?? 0, render: (o) => <span className="font-mono">{o.registers_count ?? 0}</span> },
+    { key: "status", header: "Status", sortValue: (o) => (o.is_active ? 1 : 0), render: (o) => <StatusBadge label={o.is_active ? "Active" : "Inactive"} tone={o.is_active ? "success" : "neutral"} /> },
+    {
+      key: "actions",
+      header: "Actions",
+      align: "right",
+      render: (o) => (
+        <div className="inline-flex gap-1.5">
+          <Button variant="secondary" size="sm" onClick={() => openEdit(o)} aria-label={`Edit ${o.name}`} title="Edit">
+            <FiEdit2 className="h-3.5 w-3.5" />
+          </Button>
+          <Button variant="danger" size="sm" onClick={() => handleDeactivate(o.id)} aria-label={`Deactivate ${o.name}`} title="Deactivate">
+            <FiTrash2 className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Outlets / Stores</h1>
-          <p className="text-sm text-zinc-500">
-            Manage store branches, registers, and receipt branding
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
-        >
-          <FiPlus className="h-4 w-4" />
-          <span>Add Outlet</span>
-        </button>
-      </div>
-
-      <input
-        type="search"
-        placeholder="Search outlets..."
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        className="max-w-sm rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-sm outline-none dark:border-zinc-700 dark:bg-zinc-900"
+      <PageHeader
+        title="Outlets / Stores"
+        subtitle="Manage store branches, registers, and receipt branding"
+        actions={<Button onClick={openCreate}><FiPlus className="h-4 w-4" /><span>Add Outlet</span></Button>}
       />
-
-      <div className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-zinc-200 text-xs text-zinc-500 uppercase dark:border-zinc-800">
-            <tr>
-              <th className="px-4 py-3">Code</th>
-              <th className="px-4 py-3">Name</th>
-              <th className="px-4 py-3">Phone</th>
-              <th className="px-4 py-3 text-right">Staff</th>
-              <th className="px-4 py-3 text-right">Registers</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-            {loading ? (
-              <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-zinc-500">
-                  Loading...
-                </td>
-              </tr>
-            ) : outlets.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-zinc-500">
-                  No outlets found.
-                </td>
-              </tr>
-            ) : (
-              outlets.map((o) => (
-                <tr key={o.id}>
-                  <td className="px-4 py-3 font-mono text-xs text-zinc-500">
-                    {o.code}
-                  </td>
-                  <td className="px-4 py-3 font-medium">{o.name}</td>
-                  <td className="px-4 py-3 text-zinc-500">{o.phone ?? "—"}</td>
-                  <td className="px-4 py-3 text-right font-mono">
-                    {o.staff_count ?? 0}
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono">
-                    {o.registers_count ?? 0}
-                  </td>
-                  <td className="px-4 py-3">
-                    <StatusBadge
-                      label={o.is_active ? "Active" : "Inactive"}
-                      tone={o.is_active ? "success" : "neutral"}
-                    />
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <div className="inline-flex gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => openEdit(o)}
-                        aria-label={`Edit ${o.name}`}
-                        title="Edit"
-                        className="rounded-lg border border-zinc-300 p-1.5 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                      >
-                        <FiEdit2 className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeactivate(o.id)}
-                        aria-label={`Deactivate ${o.name}`}
-                        title="Deactivate"
-                        className="rounded-lg border border-red-300 p-1.5 text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40"
-                      >
-                        <FiTrash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      <Modal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title={editing ? "Edit Outlet" : "Add Outlet"}
-      >
+      <TableToolbar
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search outlets..."
+        activeFilterCount={statusFilter ? 1 : 0}
+        onClearFilters={() => setStatusFilter("")}
+        filterContent={
+          <Select
+            label="Status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="">All Statuses</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </Select>
+        }
+        sortOptions={columns
+          .filter((c) => c.sortValue)
+          .map((c) => ({ key: c.key, label: c.header }))}
+        sortKey={sortKey}
+        sortDir={sortDir}
+        onSortChange={(k, d) => {
+          setSortKey(k);
+          setSortDir(d);
+        }}
+      />
+      <DataTable
+        columns={columns}
+        data={filteredOutlets}
+        rowKey={(o) => o.id}
+        loading={loading}
+        emptyMessage="No outlets found."
+        sortKey={sortKey}
+        sortDir={sortDir}
+        onSortChange={(k, d) => {
+          setSortKey(k);
+          setSortDir(d);
+        }}
+        selectable
+        bulkActions={(selected, clear) => (
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                exportToExcel(
+                  "outlets_selected",
+                  selected.map((o) => ({
+                    code: o.code,
+                    name: o.name,
+                    phone: o.phone ?? "",
+                    staff_count: o.staff_count ?? 0,
+                    registers_count: o.registers_count ?? 0,
+                    status: o.is_active ? "Active" : "Inactive",
+                  }))
+                );
+                showToast(`Exported ${selected.length} selected row(s).`, "success");
+              }}
+            >
+              <FiDownload className="h-3.5 w-3.5" />
+              <span>Export</span>
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={async () => {
+                if (!confirm(`Deactivate ${selected.length} selected outlet(s)?`)) return;
+                try {
+                  await Promise.all(selected.map((o) => deleteOutlet(o.id)));
+                  showToast(`${selected.length} outlet(s) deactivated.`, "info");
+                  clear();
+                  loadData();
+                } catch (err) {
+                  showToast(err instanceof Error ? err.message : "Failed to deactivate outlets.", "error");
+                }
+              }}
+            >
+              <FiTrash2 className="h-3.5 w-3.5" />
+              <span>Deactivate</span>
+            </Button>
+          </>
+        )}
+      />
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? "Edit Outlet" : "Add Outlet"}>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-3">
-            <input
-              required
-              placeholder="Outlet Name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-            />
-            <input
-              required
-              disabled={Boolean(editing)}
-              placeholder="Code (e.g. PP-02)"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm disabled:opacity-50 dark:border-zinc-700"
-            />
+            <Input label="Outlet Name" required value={name} onChange={(e) => setName(e.target.value)} />
+            <Input label="Code" required disabled={Boolean(editing)} placeholder="PP-02" value={code} onChange={(e) => setCode(e.target.value)} />
           </div>
-          <input
-            placeholder="Phone"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-          />
-          <input
-            placeholder="Address"
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-          />
-          <input
-            placeholder="Receipt Header"
-            value={receiptHeader}
-            onChange={(e) => setReceiptHeader(e.target.value)}
-            className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-          />
-          <input
-            placeholder="Receipt Footer"
-            value={receiptFooter}
-            onChange={(e) => setReceiptFooter(e.target.value)}
-            className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-          />
+          <Input label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          <Input label="Address" value={address} onChange={(e) => setAddress(e.target.value)} />
+          <Input label="Receipt Header" value={receiptHeader} onChange={(e) => setReceiptHeader(e.target.value)} />
+          <Input label="Receipt Footer" value={receiptFooter} onChange={(e) => setReceiptFooter(e.target.value)} />
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setModalOpen(false)}
-              className="rounded-xl border border-zinc-300 px-4 py-2 text-sm dark:border-zinc-700"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
-            >
-              {saving ? "Saving..." : "Save"}
-            </button>
+            <Button variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={saving}>{saving ? "Saving..." : "Save"}</Button>
           </div>
         </form>
       </Modal>

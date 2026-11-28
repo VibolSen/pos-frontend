@@ -8,6 +8,10 @@ export const OUTLET_MANAGER_NAV_GROUPS: SidebarNavGroup[] = [
     items: [
       { href: "/outlet_manager/dashboard", label: "Dashboard", roles: ["outlet_manager"] },
       { href: "/pos", label: "POS Terminal", roles: ["outlet_manager"] },
+      { href: "/outlet_manager/sales", label: "Sales & Refunds", roles: ["outlet_manager"] },
+      { href: "/outlet_manager/shifts", label: "Shifts & Z-Reports", roles: ["outlet_manager"] },
+      { href: "/outlet_manager/reports", label: "Financial Reports", roles: ["outlet_manager"] },
+      { href: "/outlet_manager/expenses", label: "Expenses", roles: ["outlet_manager"] },
     ],
   },
   {
@@ -17,6 +21,8 @@ export const OUTLET_MANAGER_NAV_GROUPS: SidebarNavGroup[] = [
       { href: "/outlet_manager/categories", label: "Categories", roles: ["outlet_manager"] },
       { href: "/outlet_manager/brands", label: "Brands", roles: ["outlet_manager"] },
       { href: "/outlet_manager/inventory", label: "Inventory", roles: ["outlet_manager"] },
+      { href: "/outlet_manager/purchase-orders", label: "Purchase Orders", roles: ["outlet_manager"] },
+      { href: "/outlet_manager/promotions", label: "Promotions", roles: ["outlet_manager"] },
     ],
   },
   {
@@ -26,15 +32,19 @@ export const OUTLET_MANAGER_NAV_GROUPS: SidebarNavGroup[] = [
       { href: "/outlet_manager/suppliers", label: "Suppliers", roles: ["outlet_manager"] },
       { href: "/outlet_manager/outlets", label: "Outlets / Stores", roles: ["outlet_manager"] },
       { href: "/outlet_manager/employees", label: "HRM & Employees", roles: ["outlet_manager"] },
+      { href: "/outlet_manager/settings", label: "Settings", roles: ["outlet_manager"] },
+      { href: "/profile", label: "My Profile", roles: ["outlet_manager"] },
     ],
   },
 ];
 
 export function OutletManagerSidebar({
   mobileOpen,
+  desktopOpen = true,
   onCloseMobile,
 }: {
   mobileOpen: boolean;
+  desktopOpen?: boolean;
   onCloseMobile: () => void;
 }) {
   return (
@@ -43,6 +53,7 @@ export function OutletManagerSidebar({
       brandHref="/outlet_manager/dashboard"
       groups={OUTLET_MANAGER_NAV_GROUPS}
       mobileOpen={mobileOpen}
+      desktopOpen={desktopOpen}
       onCloseMobile={onCloseMobile}
     />
   );

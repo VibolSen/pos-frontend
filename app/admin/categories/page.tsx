@@ -1,15 +1,17 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { FiEdit2, FiPlus, FiTrash2 } from "react-icons/fi";
+import { FiDownload, FiEdit2, FiPlus, FiTrash2 } from "react-icons/fi";
 import { useToast } from "@/components/ToastProvider";
 import {
   Button,
   DataTable,
+  ImportExportBar,
   Input,
   Modal,
   PageHeader,
   Select,
+  TableToolbar,
   type Column,
 } from "@/components/ui";
 import {
@@ -18,12 +20,16 @@ import {
   getCategories,
   updateCategory,
 } from "@/lib/api";
+import { exportToExcel } from "@/lib/spreadsheet";
 import type { Category } from "@/lib/types";
 
 export default function AdminCategoriesPage() {
   const { showToast } = useToast();
   const [categories, setCategories] = useState<Category[]>([]);
   const [search, setSearch] = useState("");
+  const [parentFilter, setParentFilter] = useState("");
+  const [sortKey, setSortKey] = useState<string | null>(null);
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Category | null>(null);
@@ -110,11 +116,13 @@ export default function AdminCategoriesPage() {
     {
       key: "name",
       header: "Name",
+      sortValue: (cat) => cat.name,
       render: (cat) => <span className="font-medium">{cat.name}</span>,
     },
     {
       key: "slug",
       header: "Slug",
+      sortValue: (cat) => cat.slug,
       render: (cat) => (
         <span className="font-mono text-xs text-zinc-500">{cat.slug}</span>
       ),
@@ -122,6 +130,7 @@ export default function AdminCategoriesPage() {
     {
       key: "parent",
       header: "Parent",
+      sortValue: (cat) => cat.parent_name ?? "",
       render: (cat) => (
         <span className="text-zinc-500">{cat.parent_name ?? "—"}</span>
       ),
@@ -130,6 +139,7 @@ export default function AdminCategoriesPage() {
       key: "products",
       header: "Products",
       align: "right",
+      sortValue: (cat) => cat.products_count ?? 0,
       render: (cat) => (
         <span className="font-mono">{cat.products_count ?? 0}</span>
       ),
@@ -169,27 +179,123 @@ export default function AdminCategoriesPage() {
         title="Categories"
         subtitle="Organize products into categories and sub-categories"
         actions={
-          <Button onClick={openCreate} aria-label="Add Category" title="Add Category">
-            <FiPlus className="h-4 w-4" />
-            <span>Add Category</span>
-          </Button>
+          <>
+            <ImportExportBar
+              filename="categories"
+              importResource="categories"
+              templateHeaders={["name"]}
+              templateSample={{ name: "Desserts" }}
+              exportRows={() =>
+                categories.map((c) => ({
+                  id: c.id,
+                  name: c.name,
+                  slug: c.slug,
+                  parent: c.parent_name ?? "",
+                  products_count: c.products_count ?? 0,
+                }))
+              }
+              onImported={loadData}
+            />
+            <Button onClick={openCreate} aria-label="Add Category" title="Add Category">
+              <FiPlus className="h-4 w-4" />
+              <span>Add Category</span>
+            </Button>
+          </>
         }
       />
 
-      <Input
-        type="search"
-        placeholder="Search categories..."
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        className="max-w-sm bg-white dark:bg-zinc-900"
+      <TableToolbar
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search categories..."
+        activeFilterCount={parentFilter ? 1 : 0}
+        onClearFilters={() => setParentFilter("")}
+        filterContent={
+          <Select
+            label="Hierarchy"
+            value={parentFilter}
+            onChange={(e) => setParentFilter(e.target.value)}
+          >
+            <option value="">All Categories</option>
+            <option value="top">Top-level only</option>
+            <option value="sub">Sub-categories only</option>
+          </Select>
+        }
+        sortOptions={columns
+          .filter((c) => c.sortValue)
+          .map((c) => ({ key: c.key, label: c.header }))}
+        sortKey={sortKey}
+        sortDir={sortDir}
+        onSortChange={(k, d) => {
+          setSortKey(k);
+          setSortDir(d);
+        }}
       />
 
       <DataTable
         columns={columns}
-        data={categories}
+        data={
+          parentFilter === "top"
+            ? categories.filter((c) => !c.parent_id)
+            : parentFilter === "sub"
+              ? categories.filter((c) => Boolean(c.parent_id))
+              : categories
+        }
         rowKey={(cat) => cat.id}
         loading={loading}
         emptyMessage="No categories found."
+        sortKey={sortKey}
+        sortDir={sortDir}
+        onSortChange={(k, d) => {
+          setSortKey(k);
+          setSortDir(d);
+        }}
+        selectable
+        bulkActions={(selected, clear) => (
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                exportToExcel(
+                  "categories_selected",
+                  selected.map((c) => ({
+                    id: c.id,
+                    name: c.name,
+                    slug: c.slug,
+                    parent: c.parent_name ?? "",
+                    products_count: c.products_count ?? 0,
+                  }))
+                );
+                showToast(`Exported ${selected.length} selected row(s).`, "success");
+              }}
+            >
+              <FiDownload className="h-3.5 w-3.5" />
+              <span>Export</span>
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={async () => {
+                if (!confirm(`Delete ${selected.length} selected category(ies)?`)) return;
+                try {
+                  await Promise.all(selected.map((c) => deleteCategory(c.id)));
+                  showToast(`${selected.length} category(ies) deleted.`, "info");
+                  clear();
+                  loadData();
+                } catch (err) {
+                  showToast(
+                    err instanceof Error ? err.message : "Failed to delete selected categories.",
+                    "error"
+                  );
+                }
+              }}
+            >
+              <FiTrash2 className="h-3.5 w-3.5" />
+              <span>Delete</span>
+            </Button>
+          </>
+        )}
       />
 
       <Modal

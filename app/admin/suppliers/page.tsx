@@ -1,21 +1,19 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { FiEdit2, FiPlus, FiTrash2 } from "react-icons/fi";
-import { Modal } from "@/components/Modal";
+import { FiDownload, FiEdit2, FiPlus, FiTrash2 } from "react-icons/fi";
 import { useToast } from "@/components/ToastProvider";
-import {
-  createSupplier,
-  deleteSupplier,
-  getSuppliers,
-  updateSupplier,
-} from "@/lib/api";
+import { Button, DataTable, ImportExportBar, Input, Modal, PageHeader, TableToolbar, type Column } from "@/components/ui";
+import { createSupplier, deleteSupplier, getSuppliers, updateSupplier } from "@/lib/api";
+import { exportToExcel } from "@/lib/spreadsheet";
 import type { Supplier } from "@/lib/types";
 
 export default function AdminSuppliersPage() {
   const { showToast } = useToast();
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [search, setSearch] = useState("");
+  const [sortKey, setSortKey] = useState<string | null>(null);
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Supplier | null>(null);
@@ -32,10 +30,7 @@ export default function AdminSuppliersPage() {
       const res = await getSuppliers(search || undefined);
       setSuppliers(res.data);
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Failed to load suppliers.",
-        "error"
-      );
+      showToast(err instanceof Error ? err.message : "Failed to load suppliers.", "error");
     } finally {
       setLoading(false);
     }
@@ -87,10 +82,7 @@ export default function AdminSuppliersPage() {
       setModalOpen(false);
       loadData();
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Failed to save supplier.",
-        "error"
-      );
+      showToast(err instanceof Error ? err.message : "Failed to save supplier.", "error");
     } finally {
       setSaving(false);
     }
@@ -103,161 +95,153 @@ export default function AdminSuppliersPage() {
       showToast("Supplier deleted.", "info");
       loadData();
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Failed to delete supplier.",
-        "error"
-      );
+      showToast(err instanceof Error ? err.message : "Failed to delete supplier.", "error");
     }
   }
 
+  const columns: Column<Supplier>[] = [
+    { key: "code", header: "Code", sortValue: (s) => s.code, render: (s) => <span className="font-mono text-xs text-zinc-500">{s.code}</span> },
+    { key: "name", header: "Company", sortValue: (s) => s.name, render: (s) => <span className="font-medium">{s.name}</span> },
+    { key: "contact", header: "Contact", sortValue: (s) => s.contact_name ?? "", render: (s) => <span className="text-zinc-500">{s.contact_name ?? "—"}</span> },
+    { key: "phone", header: "Phone", render: (s) => <span className="text-zinc-500">{s.phone ?? "—"}</span> },
+    { key: "email", header: "Email", render: (s) => <span className="text-zinc-500">{s.email ?? "—"}</span> },
+    {
+      key: "actions",
+      header: "Actions",
+      align: "right",
+      render: (s) => (
+        <div className="inline-flex gap-1.5">
+          <Button variant="secondary" size="sm" onClick={() => openEdit(s)} aria-label={`Edit ${s.name}`} title="Edit">
+            <FiEdit2 className="h-3.5 w-3.5" />
+          </Button>
+          <Button variant="danger" size="sm" onClick={() => handleDelete(s.id)} aria-label={`Delete ${s.name}`} title="Delete">
+            <FiTrash2 className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Suppliers</h1>
-          <p className="text-sm text-zinc-500">
-            Manage vendors and purchasing contacts
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
-        >
-          <FiPlus className="h-4 w-4" />
-          <span>Add Supplier</span>
-        </button>
-      </div>
-
-      <input
-        type="search"
-        placeholder="Search suppliers..."
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        className="max-w-sm rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-sm outline-none dark:border-zinc-700 dark:bg-zinc-900"
+      <PageHeader
+        title="Suppliers"
+        subtitle="Manage vendors and purchasing contacts"
+        actions={
+          <>
+            <ImportExportBar
+              filename="suppliers"
+              importResource="suppliers"
+              templateHeaders={["name", "contact_name", "email", "phone", "address"]}
+              templateSample={{
+                name: "Mekong Roasters Co.",
+                contact_name: "Dara",
+                email: "sales@mekongroasters.com",
+                phone: "+855 23 888 999",
+                address: "Phnom Penh",
+              }}
+              exportRows={() =>
+                suppliers.map((s) => ({
+                  code: s.code,
+                  name: s.name,
+                  contact_name: s.contact_name ?? "",
+                  email: s.email ?? "",
+                  phone: s.phone ?? "",
+                  address: s.address ?? "",
+                }))
+              }
+              onImported={loadData}
+            />
+            <Button onClick={openCreate}><FiPlus className="h-4 w-4" /><span>Add Supplier</span></Button>
+          </>
+        }
       />
-
-      <div className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-zinc-200 text-xs text-zinc-500 uppercase dark:border-zinc-800">
-            <tr>
-              <th className="px-4 py-3">Code</th>
-              <th className="px-4 py-3">Company</th>
-              <th className="px-4 py-3">Contact</th>
-              <th className="px-4 py-3">Phone</th>
-              <th className="px-4 py-3">Email</th>
-              <th className="px-4 py-3 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-            {loading ? (
-              <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-zinc-500">
-                  Loading...
-                </td>
-              </tr>
-            ) : suppliers.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-zinc-500">
-                  No suppliers found.
-                </td>
-              </tr>
-            ) : (
-              suppliers.map((s) => (
-                <tr key={s.id}>
-                  <td className="px-4 py-3 font-mono text-xs text-zinc-500">
-                    {s.code}
-                  </td>
-                  <td className="px-4 py-3 font-medium">{s.name}</td>
-                  <td className="px-4 py-3 text-zinc-500">
-                    {s.contact_name ?? "—"}
-                  </td>
-                  <td className="px-4 py-3 text-zinc-500">{s.phone ?? "—"}</td>
-                  <td className="px-4 py-3 text-zinc-500">{s.email ?? "—"}</td>
-                  <td className="px-4 py-3 text-right">
-                    <div className="inline-flex gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => openEdit(s)}
-                        aria-label={`Edit ${s.name}`}
-                        title="Edit"
-                        className="rounded-lg border border-zinc-300 p-1.5 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                      >
-                        <FiEdit2 className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(s.id)}
-                        aria-label={`Delete ${s.name}`}
-                        title="Delete"
-                        className="rounded-lg border border-red-300 p-1.5 text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40"
-                      >
-                        <FiTrash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      <Modal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title={editing ? "Edit Supplier" : "Add Supplier"}
-      >
+      <TableToolbar
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search suppliers..."
+        sortOptions={columns
+          .filter((c) => c.sortValue)
+          .map((c) => ({ key: c.key, label: c.header }))}
+        sortKey={sortKey}
+        sortDir={sortDir}
+        onSortChange={(k, d) => {
+          setSortKey(k);
+          setSortDir(d);
+        }}
+      />
+      <DataTable
+        columns={columns}
+        data={suppliers}
+        rowKey={(s) => s.id}
+        loading={loading}
+        emptyMessage="No suppliers found."
+        sortKey={sortKey}
+        sortDir={sortDir}
+        onSortChange={(k, d) => {
+          setSortKey(k);
+          setSortDir(d);
+        }}
+        selectable
+        bulkActions={(selected, clear) => (
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                exportToExcel(
+                  "suppliers_selected",
+                  selected.map((s) => ({
+                    code: s.code,
+                    name: s.name,
+                    contact_name: s.contact_name ?? "",
+                    email: s.email ?? "",
+                    phone: s.phone ?? "",
+                    address: s.address ?? "",
+                  }))
+                );
+                showToast(`Exported ${selected.length} selected row(s).`, "success");
+              }}
+            >
+              <FiDownload className="h-3.5 w-3.5" />
+              <span>Export</span>
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={async () => {
+                if (!confirm(`Delete ${selected.length} selected supplier(s)?`)) return;
+                try {
+                  await Promise.all(selected.map((s) => deleteSupplier(s.id)));
+                  showToast(`${selected.length} supplier(s) deleted.`, "info");
+                  clear();
+                  loadData();
+                } catch (err) {
+                  showToast(
+                    err instanceof Error ? err.message : "Failed to delete selected suppliers.",
+                    "error"
+                  );
+                }
+              }}
+            >
+              <FiTrash2 className="h-3.5 w-3.5" />
+              <span>Delete</span>
+            </Button>
+          </>
+        )}
+      />
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? "Edit Supplier" : "Add Supplier"}>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <input
-            required
-            placeholder="Supplier Company Name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-          />
-          <input
-            placeholder="Contact Person"
-            value={contactName}
-            onChange={(e) => setContactName(e.target.value)}
-            className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-          />
+          <Input label="Company Name" required value={name} onChange={(e) => setName(e.target.value)} />
+          <Input label="Contact Person" value={contactName} onChange={(e) => setContactName(e.target.value)} />
           <div className="grid grid-cols-2 gap-3">
-            <input
-              type="email"
-              placeholder="Email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-            />
-            <input
-              placeholder="Phone"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-            />
+            <Input label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Input label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
           </div>
-          <input
-            placeholder="Address"
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-          />
+          <Input label="Address" value={address} onChange={(e) => setAddress(e.target.value)} />
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setModalOpen(false)}
-              className="rounded-xl border border-zinc-300 px-4 py-2 text-sm dark:border-zinc-700"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
-            >
-              {saving ? "Saving..." : "Save"}
-            </button>
+            <Button variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={saving}>{saving ? "Saving..." : "Save"}</Button>
           </div>
         </form>
       </Modal>

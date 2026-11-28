@@ -1,31 +1,14 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
-import { FiEdit2, FiKey, FiPlus, FiShield, FiUserX } from "react-icons/fi";
-import { Modal } from "@/components/Modal";
-import { StatusBadge } from "@/components/StatusBadge";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FiDownload, FiEdit2, FiKey, FiPlus, FiShield, FiUserX } from "react-icons/fi";
 import { useToast } from "@/components/ToastProvider";
-import {
-  createUser,
-  deleteUser,
-  getOutlets,
-  getRolePermissions,
-  getUsers,
-  resetUserPassword,
-  updateUser,
-} from "@/lib/api";
+import { Button, DataTable, Input, Modal, MultiSelect, PageHeader, Select, StatusBadge, TableToolbar, type Column } from "@/components/ui";
+import { createUser, deleteUser, getOutlets, getRolePermissions, getUsers, resetUserPassword, updateUser } from "@/lib/api";
+import { exportToExcel } from "@/lib/spreadsheet";
 import type { Outlet, RoleMatrix, User } from "@/lib/types";
 
-const ROLES = [
-  "super_admin",
-  "admin",
-  "outlet_manager",
-  "supervisor",
-  "cashier",
-  "inventory_clerk",
-  "accountant",
-  "customer",
-];
+const ROLES = ["super_admin", "admin", "outlet_manager", "supervisor", "cashier", "inventory_clerk", "accountant", "customer"];
 
 export default function AdminUsersPage() {
   const { showToast } = useToast();
@@ -33,7 +16,10 @@ export default function AdminUsersPage() {
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [roleMatrix, setRoleMatrix] = useState<RoleMatrix | null>(null);
   const [search, setSearch] = useState("");
-  const [roleFilter, setRoleFilter] = useState("");
+  const [roleFilters, setRoleFilters] = useState<string[]>([]);
+  const [statusFilter, setStatusFilter] = useState("");
+  const [sortKey, setSortKey] = useState<string | null>(null);
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [loading, setLoading] = useState(true);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -54,10 +40,7 @@ export default function AdminUsersPage() {
     setLoading(true);
     try {
       const [uRes, oRes, pRes] = await Promise.all([
-        getUsers({
-          role: roleFilter || undefined,
-          q: search || undefined,
-        }),
+        getUsers({ q: search || undefined }),
         getOutlets(),
         getRolePermissions(),
       ]);
@@ -65,14 +48,11 @@ export default function AdminUsersPage() {
       setOutlets(oRes.data);
       setRoleMatrix(pRes.data);
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Failed to load users.",
-        "error"
-      );
+      showToast(err instanceof Error ? err.message : "Failed to load users.", "error");
     } finally {
       setLoading(false);
     }
-  }, [roleFilter, search, showToast]);
+  }, [search, showToast]);
 
   useEffect(() => {
     const t = setTimeout(loadData, 150);
@@ -129,10 +109,7 @@ export default function AdminUsersPage() {
       setModalOpen(false);
       loadData();
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Failed to save user.",
-        "error"
-      );
+      showToast(err instanceof Error ? err.message : "Failed to save user.", "error");
     } finally {
       setSaving(false);
     }
@@ -148,305 +125,210 @@ export default function AdminUsersPage() {
       setResetTarget(null);
       setNewPassword("");
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Failed to reset password.",
-        "error"
-      );
+      showToast(err instanceof Error ? err.message : "Failed to reset password.", "error");
     } finally {
       setSaving(false);
     }
   }
 
+  const filteredUsers = useMemo(() => {
+    return users.filter((u) => {
+      if (roleFilters.length > 0 && !roleFilters.includes(u.role)) return false;
+      if (statusFilter === "active" && !u.is_active) return false;
+      if (statusFilter === "inactive" && u.is_active) return false;
+      return true;
+    });
+  }, [users, roleFilters, statusFilter]);
+
+  const columns: Column<User>[] = [
+    { key: "name", header: "Name", sortValue: (u) => u.name, render: (u) => <span className="font-medium">{u.name}</span> },
+    { key: "email", header: "Email", sortValue: (u) => u.email, render: (u) => <span className="text-zinc-500">{u.email}</span> },
+    { key: "role", header: "Role", sortValue: (u) => u.role, render: (u) => <StatusBadge label={u.role} tone="info" /> },
+    { key: "outlet", header: "Outlet", sortValue: (u) => u.outlet_name ?? `Outlet #${u.outlet_id ?? 1}`, render: (u) => <span className="text-zinc-500">{u.outlet_name ?? `Outlet #${u.outlet_id ?? 1}`}</span> },
+    { key: "status", header: "Status", sortValue: (u) => (u.is_active ? 1 : 0), render: (u) => <StatusBadge label={u.is_active ? "Active" : "Inactive"} tone={u.is_active ? "success" : "danger"} /> },
+    {
+      key: "actions",
+      header: "Actions",
+      align: "right",
+      render: (u) => (
+        <div className="inline-flex gap-1.5">
+          <Button variant="secondary" size="sm" onClick={() => openEdit(u)} aria-label={`Edit ${u.name}`} title="Edit"><FiEdit2 className="h-3.5 w-3.5" /></Button>
+          <Button variant="secondary" size="sm" onClick={() => { setResetTarget(u); setNewPassword(""); }} aria-label={`Reset password for ${u.name}`} title="Reset Password"><FiKey className="h-3.5 w-3.5" /></Button>
+          <Button
+            variant="danger"
+            size="sm"
+            onClick={async () => {
+              if (!confirm(`Deactivate ${u.name}?`)) return;
+              await deleteUser(u.id);
+              showToast("User deactivated.", "info");
+              loadData();
+            }}
+            aria-label={`Deactivate ${u.name}`}
+            title="Deactivate"
+          >
+            <FiUserX className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Users & Roles</h1>
-          <p className="text-sm text-zinc-500">
-            Staff accounts, outlet assignments, and RBAC permissions
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => setMatrixOpen(true)}
-            title="Role Permissions"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-4 py-2 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800"
-          >
-            <FiShield className="h-4 w-4" />
-            <span>Role Permissions</span>
-          </button>
-          <button
-            type="button"
-            onClick={openCreate}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
-          >
-            <FiPlus className="h-4 w-4" />
-            <span>Add User</span>
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Users & Roles"
+        subtitle="Staff accounts, outlet assignments, and RBAC permissions"
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => setMatrixOpen(true)} title="Role Permissions"><FiShield className="h-4 w-4" /><span>Role Permissions</span></Button>
+            <Button onClick={openCreate}><FiPlus className="h-4 w-4" /><span>Add User</span></Button>
+          </>
+        }
+      />
 
-      <div className="flex flex-wrap gap-3">
-        <input
-          type="search"
-          placeholder="Search name or email..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-sm outline-none dark:border-zinc-700 dark:bg-zinc-900"
-        />
-        <select
-          value={roleFilter}
-          onChange={(e) => setRoleFilter(e.target.value)}
-          className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-        >
-          <option value="">All Roles</option>
-          {ROLES.map((r) => (
-            <option key={r} value={r}>
-              {r}
-            </option>
-          ))}
-        </select>
-      </div>
+      <TableToolbar
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search name or email..."
+        activeFilterCount={roleFilters.length + (statusFilter ? 1 : 0)}
+        onClearFilters={() => {
+          setRoleFilters([]);
+          setStatusFilter("");
+        }}
+        filterContent={
+          <>
+            <div className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-zinc-500">Roles</span>
+              <MultiSelect
+                options={ROLES.map((r) => ({ value: r, label: r }))}
+                value={roleFilters}
+                onChange={setRoleFilters}
+                placeholder="All Roles"
+              />
+            </div>
+            <Select
+              label="Status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="">All Statuses</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </Select>
+          </>
+        }
+        sortOptions={columns
+          .filter((c) => c.sortValue)
+          .map((c) => ({ key: c.key, label: c.header }))}
+        sortKey={sortKey}
+        sortDir={sortDir}
+        onSortChange={(k, d) => {
+          setSortKey(k);
+          setSortDir(d);
+        }}
+      />
 
-      <div className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-zinc-200 text-xs text-zinc-500 uppercase dark:border-zinc-800">
-            <tr>
-              <th className="px-4 py-3">Name</th>
-              <th className="px-4 py-3">Email</th>
-              <th className="px-4 py-3">Role</th>
-              <th className="px-4 py-3">Outlet</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-            {loading ? (
-              <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-zinc-500">
-                  Loading...
-                </td>
-              </tr>
-            ) : users.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-zinc-500">
-                  No users found.
-                </td>
-              </tr>
-            ) : (
-              users.map((u) => (
-                <tr key={u.id}>
-                  <td className="px-4 py-3 font-medium">{u.name}</td>
-                  <td className="px-4 py-3 text-zinc-500">{u.email}</td>
-                  <td className="px-4 py-3">
-                    <StatusBadge label={u.role} tone="info" />
-                  </td>
-                  <td className="px-4 py-3 text-zinc-500">
-                    {u.outlet_name ?? `Outlet #${u.outlet_id ?? 1}`}
-                  </td>
-                  <td className="px-4 py-3">
-                    <StatusBadge
-                      label={u.is_active ? "Active" : "Inactive"}
-                      tone={u.is_active ? "success" : "danger"}
-                    />
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <div className="inline-flex gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => openEdit(u)}
-                        aria-label={`Edit ${u.name}`}
-                        title="Edit"
-                        className="rounded-lg border border-zinc-300 p-1.5 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                      >
-                        <FiEdit2 className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setResetTarget(u);
-                          setNewPassword("");
-                        }}
-                        aria-label={`Reset password for ${u.name}`}
-                        title="Reset Password"
-                        className="rounded-lg border border-zinc-300 p-1.5 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                      >
-                        <FiKey className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          if (!confirm(`Deactivate ${u.name}?`)) return;
-                          await deleteUser(u.id);
-                          showToast("User deactivated.", "info");
-                          loadData();
-                        }}
-                        aria-label={`Deactivate ${u.name}`}
-                        title="Deactivate"
-                        className="rounded-lg border border-red-300 p-1.5 text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40"
-                      >
-                        <FiUserX className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        columns={columns}
+        data={filteredUsers}
+        rowKey={(u) => u.id}
+        loading={loading}
+        emptyMessage="No users found."
+        sortKey={sortKey}
+        sortDir={sortDir}
+        onSortChange={(k, d) => {
+          setSortKey(k);
+          setSortDir(d);
+        }}
+        selectable
+        bulkActions={(selected, clear) => (
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                exportToExcel(
+                  "users_selected",
+                  selected.map((u) => ({
+                    name: u.name,
+                    email: u.email,
+                    role: u.role,
+                    outlet: u.outlet_name ?? `Outlet #${u.outlet_id ?? 1}`,
+                    status: u.is_active ? "Active" : "Inactive",
+                  }))
+                );
+                showToast(`Exported ${selected.length} selected row(s).`, "success");
+              }}
+            >
+              <FiDownload className="h-3.5 w-3.5" />
+              <span>Export</span>
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={async () => {
+                if (!confirm(`Deactivate ${selected.length} selected user(s)?`)) return;
+                try {
+                  await Promise.all(selected.map((u) => deleteUser(u.id)));
+                  showToast(`${selected.length} user(s) deactivated.`, "info");
+                  clear();
+                  loadData();
+                } catch (err) {
+                  showToast(err instanceof Error ? err.message : "Failed to deactivate users.", "error");
+                }
+              }}
+            >
+              <FiUserX className="h-3.5 w-3.5" />
+              <span>Deactivate</span>
+            </Button>
+          </>
+        )}
+      />
 
-      {/* Create / Edit User Modal */}
-      <Modal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title={editing ? `Edit ${editing.name}` : "Add Staff User"}
-      >
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? `Edit ${editing.name}` : "Add Staff User"}>
         <form onSubmit={handleSaveUser} className="flex flex-col gap-4">
-          <input
-            required
-            placeholder="Full Name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-          />
-          <input
-            type="email"
-            required
-            placeholder="Email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-          />
-          <input
-            type="password"
-            required={!editing}
-            minLength={6}
-            placeholder={
-              editing ? "New Password (leave blank to keep)" : "Password (min 6)"
-            }
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-          />
+          <Input label="Full Name" required value={name} onChange={(e) => setName(e.target.value)} />
+          <Input label="Email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Input label={editing ? "New Password (leave blank to keep)" : "Password"} type="password" required={!editing} minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} />
           <div className="grid grid-cols-2 gap-3">
-            <select
-              value={role}
-              onChange={(e) => setRole(e.target.value)}
-              className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-            >
-              {ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
-            <select
-              value={outletId}
-              onChange={(e) => setOutletId(e.target.value)}
-              className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-            >
-              {outlets.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
+            <Select label="Role" value={role} onChange={(e) => setRole(e.target.value)}>
+              {ROLES.map((r) => (<option key={r} value={r}>{r}</option>))}
+            </Select>
+            <Select label="Outlet" value={outletId} onChange={(e) => setOutletId(e.target.value)}>
+              {outlets.map((o) => (<option key={o.id} value={o.id}>{o.name}</option>))}
+            </Select>
           </div>
-          <input
-            type="password"
-            inputMode="numeric"
-            maxLength={10}
-            placeholder={
-              editing
-                ? "New Supervisor PIN (leave blank to keep)"
-                : "Supervisor PIN (optional)"
-            }
-            value={pinCode}
-            onChange={(e) => setPinCode(e.target.value)}
-            className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-          />
+          <Input label={editing ? "New Supervisor PIN (optional)" : "Supervisor PIN (optional)"} type="password" inputMode="numeric" maxLength={10} value={pinCode} onChange={(e) => setPinCode(e.target.value)} />
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setModalOpen(false)}
-              className="rounded-xl border border-zinc-300 px-4 py-2 text-sm dark:border-zinc-700"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
-            >
-              {saving ? "Saving..." : "Save"}
-            </button>
+            <Button variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={saving}>{saving ? "Saving..." : "Save"}</Button>
           </div>
         </form>
       </Modal>
 
-      {/* Reset Password Modal */}
-      <Modal
-        open={Boolean(resetTarget)}
-        onClose={() => setResetTarget(null)}
-        title={`Reset Password — ${resetTarget?.name ?? ""}`}
-        maxWidthClass="max-w-sm"
-      >
+      <Modal open={Boolean(resetTarget)} onClose={() => setResetTarget(null)} title={`Reset Password — ${resetTarget?.name ?? ""}`} maxWidthClass="max-w-sm">
         <form onSubmit={handleResetPassword} className="flex flex-col gap-4">
-          <input
-            type="password"
-            required
-            minLength={6}
-            placeholder="New Password (min 6 chars)"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-          />
+          <Input label="New Password" type="password" required minLength={6} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setResetTarget(null)}
-              className="rounded-xl border border-zinc-300 px-4 py-2 text-sm dark:border-zinc-700"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
-            >
-              Reset
-            </button>
+            <Button variant="secondary" onClick={() => setResetTarget(null)}>Cancel</Button>
+            <Button type="submit" disabled={saving}>Reset</Button>
           </div>
         </form>
       </Modal>
 
-      {/* Role Permissions Matrix Modal */}
-      <Modal
-        open={matrixOpen}
-        onClose={() => setMatrixOpen(false)}
-        title="RBAC Role Permissions Matrix"
-        maxWidthClass="max-w-2xl"
-      >
+      <Modal open={matrixOpen} onClose={() => setMatrixOpen(false)} title="RBAC Role Permissions Matrix" maxWidthClass="max-w-2xl">
         <div className="space-y-3 text-sm">
-          {roleMatrix &&
-            Object.entries(roleMatrix).map(([key, info]) => (
-              <div
-                key={key}
-                className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800"
-              >
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="font-semibold">{info.name}</span>
-                  <code className="font-mono text-xs text-zinc-500">{key}</code>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {info.capabilities.map((cap) => (
-                    <StatusBadge key={cap} label={cap} tone="neutral" />
-                  ))}
-                </div>
+          {roleMatrix && Object.entries(roleMatrix).map(([key, info]) => (
+            <div key={key} className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="font-semibold">{info.name}</span>
+                <code className="font-mono text-xs text-zinc-500">{key}</code>
               </div>
-            ))}
+              <div className="flex flex-wrap gap-1.5">
+                {info.capabilities.map((cap) => (<StatusBadge key={cap} label={cap} tone="neutral" />))}
+              </div>
+            </div>
+          ))}
         </div>
       </Modal>
     </div>

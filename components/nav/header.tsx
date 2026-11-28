@@ -7,23 +7,26 @@ import { ThemeToggleButton } from "@/components/ThemeProvider";
 
 export function Header({
   title = "Back-Office Management",
+  onToggleSidebar,
   onOpenMobileMenu,
 }: {
   title?: string;
+  onToggleSidebar?: () => void;
   onOpenMobileMenu?: () => void;
 }) {
   const { hasRole } = useAuth();
+  const handleToggle = onToggleSidebar ?? onOpenMobileMenu;
 
   return (
     <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between border-b border-zinc-200 bg-white px-4 lg:px-8 dark:border-zinc-800 dark:bg-zinc-900">
       <div className="flex items-center gap-3">
-        {onOpenMobileMenu && (
+        {handleToggle && (
           <button
             type="button"
-            onClick={onOpenMobileMenu}
-            aria-label="Open menu"
-            title="Menu"
-            className="rounded-lg border border-zinc-200 p-2 text-zinc-700 lg:hidden dark:border-zinc-700 dark:text-zinc-200"
+            onClick={handleToggle}
+            aria-label="Toggle sidebar"
+            title="Toggle Sidebar"
+            className="rounded-lg border border-zinc-200 p-2 text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
           >
             <FiMenu className="h-4 w-4" />
           </button>

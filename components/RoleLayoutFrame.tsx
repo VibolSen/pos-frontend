@@ -21,6 +21,8 @@ export function getDefaultRouteForRole(role: UserRole): string {
       return "/accountant/dashboard";
     case "supervisor":
       return "/supervisor/dashboard";
+    case "customer":
+      return "/customer/catalog";
     case "cashier":
     default:
       return "/pos";
@@ -41,6 +43,7 @@ export function RoleLayoutFrame({
   headerTitle: string;
   SidebarComponent: React.ComponentType<{
     mobileOpen: boolean;
+    desktopOpen?: boolean;
     onCloseMobile: () => void;
   }>;
   children: React.ReactNode;
@@ -49,6 +52,7 @@ export function RoleLayoutFrame({
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [desktopOpen, setDesktopOpen] = useState(true);
 
   useEffect(() => {
     if (loading) return;
@@ -74,6 +78,14 @@ export function RoleLayoutFrame({
     router,
   ]);
 
+  function handleToggleSidebar() {
+    if (typeof window !== "undefined" && window.innerWidth >= 1024) {
+      setDesktopOpen((prev) => !prev);
+    } else {
+      setMobileOpen((prev) => !prev);
+    }
+  }
+
   if (loading || !user || !hasRole(allowedRoles)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-zinc-50 text-sm text-zinc-500 dark:bg-zinc-950">
@@ -86,12 +98,13 @@ export function RoleLayoutFrame({
     <div className="flex min-h-screen bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
       <SidebarComponent
         mobileOpen={mobileOpen}
+        desktopOpen={desktopOpen}
         onCloseMobile={() => setMobileOpen(false)}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <Header
           title={headerTitle}
-          onOpenMobileMenu={() => setMobileOpen(true)}
+          onToggleSidebar={handleToggleSidebar}
         />
         <main className="flex-1 p-4 lg:p-8">{children}</main>
         <Footer />

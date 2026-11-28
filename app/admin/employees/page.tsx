@@ -1,21 +1,11 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
-import { FiEdit2, FiPlus, FiTrash2, FiUserX } from "react-icons/fi";
-import { Modal } from "@/components/Modal";
-import { StatusBadge } from "@/components/StatusBadge";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FiDownload, FiEdit2, FiPlus, FiTrash2, FiUserX } from "react-icons/fi";
 import { useToast } from "@/components/ToastProvider";
-import {
-  createDepartment,
-  createEmployee,
-  deleteDepartment,
-  deleteEmployee,
-  getDepartments,
-  getEmployees,
-  getOutlets,
-  updateDepartment,
-  updateEmployee,
-} from "@/lib/api";
+import { Button, DataTable, ImportExportBar, Input, Modal, PageHeader, Select, StatusBadge, TableToolbar, Textarea, type Column } from "@/components/ui";
+import { createDepartment, createEmployee, deleteDepartment, deleteEmployee, getDepartments, getEmployees, getOutlets, updateDepartment, updateEmployee } from "@/lib/api";
+import { exportToExcel } from "@/lib/spreadsheet";
 import type { Department, Employee, Outlet } from "@/lib/types";
 
 export default function AdminEmployeesPage() {
@@ -26,6 +16,9 @@ export default function AdminEmployeesPage() {
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [search, setSearch] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState("");
+  const [empTypeFilter, setEmpTypeFilter] = useState("");
+  const [sortKey, setSortKey] = useState<string | null>(null);
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [loading, setLoading] = useState(true);
 
   const [empModalOpen, setEmpModalOpen] = useState(false);
@@ -37,9 +30,7 @@ export default function AdminEmployeesPage() {
   const [empDeptId, setEmpDeptId] = useState("");
   const [empOutletId, setEmpOutletId] = useState("");
   const [designation, setDesignation] = useState("Cashier");
-  const [employmentType, setEmploymentType] = useState<
-    "Full-time" | "Part-time" | "Contract"
-  >("Full-time");
+  const [employmentType, setEmploymentType] = useState<"Full-time" | "Part-time" | "Contract">("Full-time");
   const [salary, setSalary] = useState("0");
 
   const [deptModalOpen, setDeptModalOpen] = useState(false);
@@ -53,10 +44,7 @@ export default function AdminEmployeesPage() {
     setLoading(true);
     try {
       const [empRes, deptRes, outRes] = await Promise.all([
-        getEmployees({
-          q: search || undefined,
-          department_id: departmentFilter || undefined,
-        }),
+        getEmployees({ q: search || undefined, department_id: departmentFilter || undefined }),
         getDepartments(search || undefined),
         getOutlets(),
       ]);
@@ -64,10 +52,7 @@ export default function AdminEmployeesPage() {
       setDepartments(deptRes.data);
       setOutlets(outRes.data);
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Failed to load HRM data.",
-        "error"
-      );
+      showToast(err instanceof Error ? err.message : "Failed to load HRM data.", "error");
     } finally {
       setLoading(false);
     }
@@ -101,10 +86,7 @@ export default function AdminEmployeesPage() {
     setEmpDeptId(e.department_id ? String(e.department_id) : "");
     setEmpOutletId(e.outlet_id ? String(e.outlet_id) : "");
     setDesignation(e.designation);
-    setEmploymentType(
-      (e.employment_type as "Full-time" | "Part-time" | "Contract") ||
-        "Full-time"
-    );
+    setEmploymentType((e.employment_type as "Full-time" | "Part-time" | "Contract") || "Full-time");
     setSalary(String(e.salary ?? 0));
     setEmpModalOpen(true);
   }
@@ -134,10 +116,7 @@ export default function AdminEmployeesPage() {
       setEmpModalOpen(false);
       loadData();
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Failed to save employee.",
-        "error"
-      );
+      showToast(err instanceof Error ? err.message : "Failed to save employee.", "error");
     } finally {
       setSaving(false);
     }
@@ -148,402 +127,363 @@ export default function AdminEmployeesPage() {
     setSaving(true);
     try {
       if (editingDept) {
-        await updateDepartment(editingDept.id, {
-          name: deptName,
-          description: deptDesc || undefined,
-        });
+        await updateDepartment(editingDept.id, { name: deptName, description: deptDesc || undefined });
         showToast("Department updated.", "success");
       } else {
-        await createDepartment({
-          name: deptName,
-          code: deptCode,
-          description: deptDesc || undefined,
-        });
+        await createDepartment({ name: deptName, code: deptCode, description: deptDesc || undefined });
         showToast("Department created.", "success");
       }
       setDeptModalOpen(false);
       loadData();
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Failed to save department.",
-        "error"
-      );
+      showToast(err instanceof Error ? err.message : "Failed to save department.", "error");
     } finally {
       setSaving(false);
     }
   }
 
+  const filteredEmployees = useMemo(() => {
+    if (!empTypeFilter) return employees;
+    return employees.filter((e) => e.employment_type === empTypeFilter);
+  }, [employees, empTypeFilter]);
+
+  const empCols: Column<Employee>[] = [
+    { key: "code", header: "Code", sortValue: (e) => e.employee_code, render: (e) => <span className="font-mono text-xs text-zinc-500">{e.employee_code}</span> },
+    { key: "name", header: "Name", sortValue: (e) => e.full_name, render: (e) => <span className="font-medium">{e.full_name}</span> },
+    { key: "dept", header: "Department", sortValue: (e) => e.department_name ?? "", render: (e) => <span className="text-zinc-500">{e.department_name ?? "—"}</span> },
+    { key: "desig", header: "Designation", sortValue: (e) => e.designation, render: (e) => <span>{e.designation}</span> },
+    { key: "type", header: "Type", sortValue: (e) => e.employment_type, render: (e) => <span className="text-zinc-500">{e.employment_type}</span> },
+    { key: "status", header: "Status", sortValue: (e) => (e.is_active ? 1 : 0), render: (e) => <StatusBadge label={e.is_active ? "Active" : "Inactive"} tone={e.is_active ? "success" : "neutral"} /> },
+    {
+      key: "actions",
+      header: "Actions",
+      align: "right",
+      render: (e) => (
+        <div className="inline-flex gap-1.5">
+          <Button variant="secondary" size="sm" onClick={() => openEditEmp(e)} aria-label={`Edit ${e.full_name}`} title="Edit"><FiEdit2 className="h-3.5 w-3.5" /></Button>
+          <Button
+            variant="danger"
+            size="sm"
+            onClick={async () => {
+              if (!confirm("Deactivate employee?")) return;
+              await deleteEmployee(e.id);
+              showToast("Employee deactivated.", "info");
+              loadData();
+            }}
+            aria-label={`Deactivate ${e.full_name}`}
+            title="Deactivate"
+          >
+            <FiUserX className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
+  const deptCols: Column<Department>[] = [
+    { key: "code", header: "Code", sortValue: (d) => d.code, render: (d) => <span className="font-mono text-xs text-zinc-500">{d.code}</span> },
+    { key: "name", header: "Name", sortValue: (d) => d.name, render: (d) => <span className="font-medium">{d.name}</span> },
+    { key: "desc", header: "Description", sortValue: (d) => d.description ?? "", render: (d) => <span className="text-zinc-500">{d.description ?? "—"}</span> },
+    { key: "count", header: "Employees", align: "right", sortValue: (d) => d.employees_count ?? 0, render: (d) => <span className="font-mono">{d.employees_count ?? 0}</span> },
+    {
+      key: "actions",
+      header: "Actions",
+      align: "right",
+      render: (d) => (
+        <div className="inline-flex gap-1.5">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setEditingDept(d);
+              setDeptName(d.name);
+              setDeptCode(d.code);
+              setDeptDesc(d.description ?? "");
+              setDeptModalOpen(true);
+            }}
+            aria-label={`Edit ${d.name}`}
+            title="Edit"
+          >
+            <FiEdit2 className="h-3.5 w-3.5" />
+          </Button>
+          <Button
+            variant="danger"
+            size="sm"
+            onClick={async () => {
+              if (!confirm("Delete department?")) return;
+              await deleteDepartment(d.id);
+              showToast("Department deleted.", "info");
+              loadData();
+            }}
+            aria-label={`Delete ${d.name}`}
+            title="Delete"
+          >
+            <FiTrash2 className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">HRM & Staff</h1>
-          <p className="text-sm text-zinc-500">
-            Manage store employees and departments
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            if (tab === "employees") openCreateEmp();
-            else {
-              setEditingDept(null);
-              setDeptName("");
-              setDeptCode("");
-              setDeptDesc("");
-              setDeptModalOpen(true);
-            }
-          }}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
-        >
-          <FiPlus className="h-4 w-4" />
-          <span>{tab === "employees" ? "Add Employee" : "Add Department"}</span>
-        </button>
-      </div>
+      <PageHeader
+        title="HRM & Staff"
+        subtitle="Manage store employees and departments"
+        actions={
+          <>
+            <ImportExportBar
+              filename="employees"
+              importResource="employees"
+              templateHeaders={["first_name", "last_name", "email", "phone", "designation", "employment_type", "salary"]}
+              templateSample={{
+                first_name: "Sophea",
+                last_name: "Vann",
+                email: "sophea@pos.com",
+                phone: "+855 12 111 222",
+                designation: "Cashier",
+                employment_type: "Full-time",
+                salary: 350,
+              }}
+              exportRows={() =>
+                employees.map((e) => ({
+                  employee_code: e.employee_code,
+                  full_name: e.full_name,
+                  department: e.department_name ?? "",
+                  designation: e.designation,
+                  employment_type: e.employment_type,
+                  salary: Number(e.salary),
+                }))
+              }
+              onImported={loadData}
+            />
+            <Button
+              onClick={() => {
+                if (tab === "employees") openCreateEmp();
+                else {
+                  setEditingDept(null);
+                  setDeptName("");
+                  setDeptCode("");
+                  setDeptDesc("");
+                  setDeptModalOpen(true);
+                }
+              }}
+            >
+              <FiPlus className="h-4 w-4" />
+              <span>{tab === "employees" ? "Add Employee" : "Add Department"}</span>
+            </Button>
+          </>
+        }
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-2">
           {(["employees", "departments"] as const).map((t) => (
-            <button
+            <Button
               key={t}
-              type="button"
-              onClick={() => setTab(t)}
-              className={`rounded-xl px-4 py-2 text-sm font-medium capitalize transition ${
-                tab === t
-                  ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                  : "border border-zinc-300 bg-white text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
-              }`}
+              variant={tab === t ? "primary" : "secondary"}
+              onClick={() => {
+                setTab(t);
+                setSortKey(null);
+              }}
+              className="capitalize"
             >
               {t}
-            </button>
+            </Button>
           ))}
         </div>
 
-        <div className="flex gap-2">
-          <input
-            type="search"
-            placeholder="Search..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-sm outline-none dark:border-zinc-700 dark:bg-zinc-900"
-          />
-          {tab === "employees" && (
-            <select
-              value={departmentFilter}
-              onChange={(e) => setDepartmentFilter(e.target.value)}
-              className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-            >
-              <option value="">All Departments</option>
-              {departments.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
+        <TableToolbar
+          search={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="Search..."
+          activeFilterCount={
+            tab === "employees"
+              ? (departmentFilter ? 1 : 0) + (empTypeFilter ? 1 : 0)
+              : 0
+          }
+          onClearFilters={() => {
+            setDepartmentFilter("");
+            setEmpTypeFilter("");
+          }}
+          filterContent={
+            tab === "employees" ? (
+              <>
+                <Select
+                  label="Department"
+                  value={departmentFilter}
+                  onChange={(e) => setDepartmentFilter(e.target.value)}
+                >
+                  <option value="">All Departments</option>
+                  {departments.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </Select>
+                <Select
+                  label="Employment Type"
+                  value={empTypeFilter}
+                  onChange={(e) => setEmpTypeFilter(e.target.value)}
+                >
+                  <option value="">All Types</option>
+                  <option value="Full-time">Full-time</option>
+                  <option value="Part-time">Part-time</option>
+                  <option value="Contract">Contract</option>
+                </Select>
+              </>
+            ) : undefined
+          }
+          sortOptions={(tab === "employees" ? empCols : deptCols)
+            .filter((c) => c.sortValue)
+            .map((c) => ({ key: c.key, label: c.header }))}
+          sortKey={sortKey}
+          sortDir={sortDir}
+          onSortChange={(k, d) => {
+            setSortKey(k);
+            setSortDir(d);
+          }}
+        />
+      </div>
+
+      {tab === "employees" ? (
+        <DataTable
+          columns={empCols}
+          data={filteredEmployees}
+          rowKey={(e) => e.id}
+          loading={loading}
+          emptyMessage="No employees found."
+          sortKey={sortKey}
+          sortDir={sortDir}
+          onSortChange={(k, d) => {
+            setSortKey(k);
+            setSortDir(d);
+          }}
+          selectable
+          bulkActions={(selected, clear) => (
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  exportToExcel(
+                    "employees_selected",
+                    selected.map((e) => ({
+                      employee_code: e.employee_code,
+                      full_name: e.full_name,
+                      department: e.department_name ?? "",
+                      designation: e.designation,
+                      employment_type: e.employment_type,
+                      salary: Number(e.salary),
+                    }))
+                  );
+                  showToast(`Exported ${selected.length} selected row(s).`, "success");
+                }}
+              >
+                <FiDownload className="h-3.5 w-3.5" />
+                <span>Export</span>
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={async () => {
+                  if (!confirm(`Deactivate ${selected.length} selected employee(s)?`)) return;
+                  try {
+                    await Promise.all(selected.map((e) => deleteEmployee(e.id)));
+                    showToast(`${selected.length} employee(s) deactivated.`, "info");
+                    clear();
+                    loadData();
+                  } catch (err) {
+                    showToast(err instanceof Error ? err.message : "Failed to deactivate employees.", "error");
+                  }
+                }}
+              >
+                <FiUserX className="h-3.5 w-3.5" />
+                <span>Deactivate</span>
+              </Button>
+            </>
           )}
-        </div>
-      </div>
+        />
+      ) : (
+        <DataTable
+          columns={deptCols}
+          data={departments}
+          rowKey={(d) => d.id}
+          loading={loading}
+          emptyMessage="No departments found."
+          sortKey={sortKey}
+          sortDir={sortDir}
+          onSortChange={(k, d) => {
+            setSortKey(k);
+            setSortDir(d);
+          }}
+          selectable
+          bulkActions={(selected, clear) => (
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={async () => {
+                if (!confirm(`Delete ${selected.length} selected department(s)?`)) return;
+                try {
+                  await Promise.all(selected.map((d) => deleteDepartment(d.id)));
+                  showToast(`${selected.length} department(s) deleted.`, "info");
+                  clear();
+                  loadData();
+                } catch (err) {
+                  showToast(err instanceof Error ? err.message : "Failed to delete departments.", "error");
+                }
+              }}
+            >
+              <FiTrash2 className="h-3.5 w-3.5" />
+              <span>Delete</span>
+            </Button>
+          )}
+        />
+      )}
 
-      <div className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-        {tab === "employees" ? (
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-zinc-200 text-xs text-zinc-500 uppercase dark:border-zinc-800">
-              <tr>
-                <th className="px-4 py-3">Code</th>
-                <th className="px-4 py-3">Name</th>
-                <th className="px-4 py-3">Department</th>
-                <th className="px-4 py-3">Designation</th>
-                <th className="px-4 py-3">Type</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-              {loading ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-zinc-500">
-                    Loading...
-                  </td>
-                </tr>
-              ) : employees.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-zinc-500">
-                    No employees found.
-                  </td>
-                </tr>
-              ) : (
-                employees.map((e) => (
-                  <tr key={e.id}>
-                    <td className="px-4 py-3 font-mono text-xs text-zinc-500">
-                      {e.employee_code}
-                    </td>
-                    <td className="px-4 py-3 font-medium">{e.full_name}</td>
-                    <td className="px-4 py-3 text-zinc-500">
-                      {e.department_name ?? "—"}
-                    </td>
-                    <td className="px-4 py-3">{e.designation}</td>
-                    <td className="px-4 py-3 text-zinc-500">
-                      {e.employment_type}
-                    </td>
-                    <td className="px-4 py-3">
-                      <StatusBadge
-                        label={e.is_active ? "Active" : "Inactive"}
-                        tone={e.is_active ? "success" : "neutral"}
-                      />
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="inline-flex gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => openEditEmp(e)}
-                          aria-label={`Edit ${e.full_name}`}
-                          title="Edit"
-                          className="rounded-lg border border-zinc-300 p-1.5 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                        >
-                          <FiEdit2 className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            if (!confirm("Deactivate employee?")) return;
-                            await deleteEmployee(e.id);
-                            showToast("Employee deactivated.", "info");
-                            loadData();
-                          }}
-                          aria-label={`Deactivate ${e.full_name}`}
-                          title="Deactivate"
-                          className="rounded-lg border border-red-300 p-1.5 text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40"
-                        >
-                          <FiUserX className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        ) : (
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-zinc-200 text-xs text-zinc-500 uppercase dark:border-zinc-800">
-              <tr>
-                <th className="px-4 py-3">Code</th>
-                <th className="px-4 py-3">Name</th>
-                <th className="px-4 py-3">Description</th>
-                <th className="px-4 py-3 text-right">Employees</th>
-                <th className="px-4 py-3 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-              {departments.map((d) => (
-                <tr key={d.id}>
-                  <td className="px-4 py-3 font-mono text-xs text-zinc-500">
-                    {d.code}
-                  </td>
-                  <td className="px-4 py-3 font-medium">{d.name}</td>
-                  <td className="px-4 py-3 text-zinc-500">
-                    {d.description ?? "—"}
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono">
-                    {d.employees_count ?? 0}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <div className="inline-flex gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingDept(d);
-                          setDeptName(d.name);
-                          setDeptCode(d.code);
-                          setDeptDesc(d.description ?? "");
-                          setDeptModalOpen(true);
-                        }}
-                        aria-label={`Edit ${d.name}`}
-                        title="Edit"
-                        className="rounded-lg border border-zinc-300 p-1.5 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                      >
-                        <FiEdit2 className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          if (!confirm("Delete department?")) return;
-                          await deleteDepartment(d.id);
-                          showToast("Department deleted.", "info");
-                          loadData();
-                        }}
-                        aria-label={`Delete ${d.name}`}
-                        title="Delete"
-                        className="rounded-lg border border-red-300 p-1.5 text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40"
-                      >
-                        <FiTrash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-
-      {/* Employee Modal */}
-      <Modal
-        open={empModalOpen}
-        onClose={() => setEmpModalOpen(false)}
-        title={editingEmp ? "Edit Employee" : "Add Employee"}
-      >
+      <Modal open={empModalOpen} onClose={() => setEmpModalOpen(false)} title={editingEmp ? "Edit Employee" : "Add Employee"}>
         <form onSubmit={handleSaveEmp} className="flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-3">
-            <input
-              required
-              placeholder="First Name"
-              value={firstName}
-              onChange={(e) => setFirstName(e.target.value)}
-              className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-            />
-            <input
-              required
-              placeholder="Last Name"
-              value={lastName}
-              onChange={(e) => setLastName(e.target.value)}
-              className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-            />
+            <Input label="First Name" required value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+            <Input label="Last Name" required value={lastName} onChange={(e) => setLastName(e.target.value)} />
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <input
-              type="email"
-              placeholder="Email"
-              value={empEmail}
-              onChange={(e) => setEmpEmail(e.target.value)}
-              className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-            />
-            <input
-              placeholder="Phone"
-              value={empPhone}
-              onChange={(e) => setEmpPhone(e.target.value)}
-              className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-            />
+            <Input label="Email" type="email" value={empEmail} onChange={(e) => setEmpEmail(e.target.value)} />
+            <Input label="Phone" value={empPhone} onChange={(e) => setEmpPhone(e.target.value)} />
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <select
-              value={empDeptId}
-              onChange={(e) => setEmpDeptId(e.target.value)}
-              className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-            >
+            <Select label="Department" value={empDeptId} onChange={(e) => setEmpDeptId(e.target.value)}>
               <option value="">No Department</option>
-              {departments.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
-            <select
-              value={empOutletId}
-              onChange={(e) => setEmpOutletId(e.target.value)}
-              className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-            >
-              {outlets.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
+              {departments.map((d) => (<option key={d.id} value={d.id}>{d.name}</option>))}
+            </Select>
+            <Select label="Outlet" value={empOutletId} onChange={(e) => setEmpOutletId(e.target.value)}>
+              {outlets.map((o) => (<option key={o.id} value={o.id}>{o.name}</option>))}
+            </Select>
           </div>
           <div className="grid grid-cols-3 gap-3">
-            <input
-              required
-              placeholder="Designation"
-              value={designation}
-              onChange={(e) => setDesignation(e.target.value)}
-              className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-            />
-            <select
-              value={employmentType}
-              onChange={(e) =>
-                setEmploymentType(
-                  e.target.value as "Full-time" | "Part-time" | "Contract"
-                )
-              }
-              className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-            >
+            <Input label="Designation" required value={designation} onChange={(e) => setDesignation(e.target.value)} />
+            <Select label="Type" value={employmentType} onChange={(e) => setEmploymentType(e.target.value as "Full-time" | "Part-time" | "Contract")}>
               <option value="Full-time">Full-time</option>
               <option value="Part-time">Part-time</option>
               <option value="Contract">Contract</option>
-            </select>
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              placeholder="Salary"
-              value={salary}
-              onChange={(e) => setSalary(e.target.value)}
-              className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-            />
+            </Select>
+            <Input label="Salary" type="number" min="0" step="0.01" value={salary} onChange={(e) => setSalary(e.target.value)} />
           </div>
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setEmpModalOpen(false)}
-              className="rounded-xl border border-zinc-300 px-4 py-2 text-sm dark:border-zinc-700"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
-            >
-              {saving ? "Saving..." : "Save"}
-            </button>
+            <Button variant="secondary" onClick={() => setEmpModalOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={saving}>{saving ? "Saving..." : "Save"}</Button>
           </div>
         </form>
       </Modal>
 
-      {/* Department Modal */}
-      <Modal
-        open={deptModalOpen}
-        onClose={() => setDeptModalOpen(false)}
-        title={editingDept ? "Edit Department" : "Add Department"}
-      >
+      <Modal open={deptModalOpen} onClose={() => setDeptModalOpen(false)} title={editingDept ? "Edit Department" : "Add Department"}>
         <form onSubmit={handleSaveDept} className="flex flex-col gap-4">
-          <input
-            required
-            placeholder="Department Name"
-            value={deptName}
-            onChange={(e) => setDeptName(e.target.value)}
-            className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-          />
-          <input
-            required
-            disabled={Boolean(editingDept)}
-            placeholder="Department Code (e.g. SALES)"
-            value={deptCode}
-            onChange={(e) => setDeptCode(e.target.value)}
-            className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm disabled:opacity-50 dark:border-zinc-700"
-          />
-          <textarea
-            rows={2}
-            placeholder="Description"
-            value={deptDesc}
-            onChange={(e) => setDeptDesc(e.target.value)}
-            className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-          />
+          <Input label="Department Name" required value={deptName} onChange={(e) => setDeptName(e.target.value)} />
+          <Input label="Department Code" required disabled={Boolean(editingDept)} placeholder="SALES" value={deptCode} onChange={(e) => setDeptCode(e.target.value)} />
+          <Textarea label="Description" rows={2} value={deptDesc} onChange={(e) => setDeptDesc(e.target.value)} />
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setDeptModalOpen(false)}
-              className="rounded-xl border border-zinc-300 px-4 py-2 text-sm dark:border-zinc-700"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
-            >
-              {saving ? "Saving..." : "Save"}
-            </button>
+            <Button variant="secondary" onClick={() => setDeptModalOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={saving}>{saving ? "Saving..." : "Save"}</Button>
           </div>
         </form>
       </Modal>

@@ -12,18 +12,23 @@ import {
   getActiveShift,
   getCategories,
   getHeldCarts,
+  getPosCustomers,
   getProducts,
+  getSettings,
   holdCart,
   lookupBarcode,
   resumeHeldCart,
   submitSale,
+  validatePromoCode,
 } from "@/lib/api";
 import type {
   ActiveShiftData,
   Category,
   CheckoutResponse,
+  Customer,
   HeldCart,
   Product,
+  SystemSettings,
 } from "@/lib/types";
 
 interface CartLine {
@@ -65,14 +70,31 @@ export default function PosTerminalPage() {
   const [heldDrawerOpen, setHeldDrawerOpen] = useState(false);
   const [receipt, setReceipt] = useState<CheckoutResponse | null>(null);
 
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [selectedCustomerId, setSelectedCustomerId] = useState("");
+  const [redeemPoints, setRedeemPoints] = useState("0");
+  const [promoCode, setPromoCode] = useState("");
+  const [promoDiscount, setPromoDiscount] = useState(0);
+  const [appliedPromoCode, setAppliedPromoCode] = useState<string | null>(null);
+  const [cashTendered, setCashTendered] = useState("");
+  const [splitMode, setSplitMode] = useState(false);
+  const [splitCash, setSplitCash] = useState("");
+  const [splitKhqr, setSplitKhqr] = useState("");
+  const [splitAba, setSplitAba] = useState("");
+  const [settings, setSettings] = useState<SystemSettings | null>(null);
+
   const loadShiftAndHeld = useCallback(async () => {
     try {
-      const [shiftRes, heldRes] = await Promise.all([
+      const [shiftRes, heldRes, custRes, setRes] = await Promise.all([
         getActiveShift(),
         getHeldCarts(outletId),
+        getPosCustomers().catch(() => ({ data: [] as Customer[] })),
+        getSettings().catch(() => ({ data: null as SystemSettings | null })),
       ]);
       setActiveShift(shiftRes.data);
       setHeldCarts(heldRes.data);
+      setCustomers(custRes.data);
+      if (setRes.data) setSettings(setRes.data);
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : "Failed to load shift status.",
@@ -240,6 +262,26 @@ export default function PosTerminalPage() {
     }
   }
 
+  async function handleApplyPromo() {
+    if (!promoCode.trim() || cart.length === 0) return;
+    try {
+      const res = await validatePromoCode(promoCode.trim(), subtotal);
+      setPromoDiscount(res.data.discount_amount);
+      setAppliedPromoCode(res.data.promotion.code);
+      showToast(
+        `Promo ${res.data.promotion.code} applied (-$${res.data.discount_amount.toFixed(2)}).`,
+        "success"
+      );
+    } catch (err) {
+      setPromoDiscount(0);
+      setAppliedPromoCode(null);
+      showToast(
+        err instanceof Error ? err.message : "Invalid promo code.",
+        "error"
+      );
+    }
+  }
+
   async function handleCheckout() {
     if (cart.length === 0) return;
     if (!activeShift) {
@@ -259,6 +301,24 @@ export default function PosTerminalPage() {
           ? crypto.randomUUID()
           : `sale-${Date.now()}`;
 
+      const ptsToRedeem = selectedCustomerId ? Math.max(0, Math.floor(Number(redeemPoints) || 0)) : 0;
+      const splitPayments = splitMode
+        ? ([
+            { tender_type: "cash" as const, amount: Number(splitCash) || 0 },
+            { tender_type: "khqr" as const, amount: Number(splitKhqr) || 0 },
+            { tender_type: "aba_payway" as const, amount: Number(splitAba) || 0 },
+          ].filter((p) => p.amount > 0))
+        : undefined;
+
+      if (splitMode) {
+        const splitSum = (splitPayments ?? []).reduce((acc, p) => acc + p.amount, 0);
+        if (splitSum + 0.01 < grandTotal) {
+          showToast("Split payment total must cover the grand total.", "error");
+          setCheckingOut(false);
+          return;
+        }
+      }
+
       const res = await submitSale({
         outlet_id: outletId,
         register_id: activeShift.shift.register_id ?? 1,
@@ -269,9 +329,12 @@ export default function PosTerminalPage() {
           quantity: c.qty,
         })),
         tender_type: tenderType,
+        payments: splitPayments,
         currency,
-        discount_total: discountTotal,
+        discount_total: discountTotal + promoDiscount,
         tax_total: taxTotal,
+        customer_id: selectedCustomerId ? Number(selectedCustomerId) : undefined,
+        redeem_points: ptsToRedeem > 0 ? ptsToRedeem : undefined,
       });
 
       setReceipt(res.data);
@@ -279,6 +342,16 @@ export default function PosTerminalPage() {
       setDiscountInput("0");
       setTaxInput("0");
       setDiscountUnlocked(false);
+      setPromoCode("");
+      setPromoDiscount(0);
+      setAppliedPromoCode(null);
+      setSelectedCustomerId("");
+      setRedeemPoints("0");
+      setCashTendered("");
+      setSplitMode(false);
+      setSplitCash("");
+      setSplitKhqr("");
+      setSplitAba("");
       showToast("Sale completed!", "success");
       loadCatalog();
       loadShiftAndHeld();
@@ -501,6 +574,66 @@ export default function PosTerminalPage() {
 
         {/* Totals & Payment */}
         <div className="mt-6 flex flex-col gap-4 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+          <div className="space-y-2 text-xs">
+            <div>
+              <label className="mb-1 block text-zinc-500">Customer (Loyalty)</label>
+              <select
+                value={selectedCustomerId}
+                onChange={(e) => {
+                  setSelectedCustomerId(e.target.value);
+                  setRedeemPoints("0");
+                }}
+                className="w-full rounded-xl border border-zinc-300 bg-transparent px-3 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+              >
+                <option value="">Walk-in Customer</option>
+                {customers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.loyalty_points} pts)
+                  </option>
+                ))}
+              </select>
+            </div>
+            {selectedCustomerId && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-zinc-500">
+                  Redeem pts (${Number(settings?.loyalty_redeem_rate ?? 0.05).toFixed(2)}/pt):
+                </span>
+                <input
+                  type="number"
+                  min="0"
+                  max={
+                    customers.find((c) => String(c.id) === selectedCustomerId)
+                      ?.loyalty_points ?? 0
+                  }
+                  value={redeemPoints}
+                  onChange={(e) => setRedeemPoints(e.target.value)}
+                  className="w-24 rounded-xl border border-zinc-300 bg-transparent px-2.5 py-1 font-mono text-sm dark:border-zinc-700"
+                />
+              </div>
+            )}
+            <div className="flex gap-2">
+              <input
+                type="text"
+                placeholder="Promo code..."
+                value={promoCode}
+                onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                className="flex-1 rounded-xl border border-zinc-300 bg-transparent px-3 py-1.5 font-mono text-sm dark:border-zinc-700"
+              />
+              <button
+                type="button"
+                onClick={handleApplyPromo}
+                className="rounded-xl border border-zinc-300 px-3 py-1.5 font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+              >
+                {appliedPromoCode ? "Applied" : "Apply"}
+              </button>
+            </div>
+            {promoDiscount > 0 && (
+              <p className="text-emerald-600 dark:text-emerald-400">
+                Promo {appliedPromoCode}: -${promoDiscount.toFixed(2)}
+              </p>
+            )}
+          </div>
+
           <div className="grid grid-cols-2 gap-3 text-xs">
             <div>
               <div className="mb-1 flex items-center justify-between">
@@ -539,6 +672,66 @@ export default function PosTerminalPage() {
             </div>
           </div>
 
+          <div className="space-y-2 text-xs">
+            <div>
+              <label className="mb-1 block text-zinc-500">Customer (Loyalty)</label>
+              <select
+                value={selectedCustomerId}
+                onChange={(e) => {
+                  setSelectedCustomerId(e.target.value);
+                  setRedeemPoints("0");
+                }}
+                className="w-full rounded-xl border border-zinc-300 bg-transparent px-3 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+              >
+                <option value="">Walk-in Customer</option>
+                {customers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.loyalty_points} pts)
+                  </option>
+                ))}
+              </select>
+            </div>
+            {selectedCustomerId && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-zinc-500">
+                  Redeem pts (${Number(settings?.loyalty_redeem_rate ?? 0.05).toFixed(2)}/pt):
+                </span>
+                <input
+                  type="number"
+                  min="0"
+                  max={
+                    customers.find((c) => String(c.id) === selectedCustomerId)
+                      ?.loyalty_points ?? 0
+                  }
+                  value={redeemPoints}
+                  onChange={(e) => setRedeemPoints(e.target.value)}
+                  className="w-24 rounded-xl border border-zinc-300 bg-transparent px-2.5 py-1 font-mono text-sm dark:border-zinc-700"
+                />
+              </div>
+            )}
+            <div className="flex gap-2">
+              <input
+                type="text"
+                placeholder="Promo code..."
+                value={promoCode}
+                onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                className="flex-1 rounded-xl border border-zinc-300 bg-transparent px-3 py-1.5 font-mono text-sm dark:border-zinc-700"
+              />
+              <button
+                type="button"
+                onClick={handleApplyPromo}
+                className="rounded-xl border border-zinc-300 px-3 py-1.5 font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+              >
+                {appliedPromoCode ? "Applied" : "Apply"}
+              </button>
+            </div>
+            {promoDiscount > 0 && (
+              <p className="text-emerald-600 dark:text-emerald-400">
+                Promo {appliedPromoCode}: -${promoDiscount.toFixed(2)}
+              </p>
+            )}
+          </div>
+
           <div className="grid grid-cols-2 gap-3 text-xs">
             <div>
               <label className="mb-1 block text-zinc-500">Tender</label>
@@ -569,6 +762,79 @@ export default function PosTerminalPage() {
             </div>
           </div>
 
+          <div className="space-y-2 text-xs">
+            <div className="flex items-center justify-between">
+              <label className="flex items-center gap-2 font-medium text-zinc-600 dark:text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={splitMode}
+                  onChange={(e) => setSplitMode(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-emerald-600"
+                />
+                <span>Split Tender</span>
+              </label>
+              {!splitMode && tenderType === "cash" && Number(cashTendered) > 0 && (
+                <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                  Change: ${Math.max(0, Number(cashTendered) - grandTotal).toFixed(2)}
+                </span>
+              )}
+            </div>
+
+            {splitMode ? (
+              <div className="grid grid-cols-3 gap-2">
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="Cash $"
+                  value={splitCash}
+                  onChange={(e) => setSplitCash(e.target.value)}
+                  className="rounded-xl border border-zinc-300 bg-transparent px-2.5 py-1.5 font-mono text-xs dark:border-zinc-700"
+                />
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="KHQR $"
+                  value={splitKhqr}
+                  onChange={(e) => setSplitKhqr(e.target.value)}
+                  className="rounded-xl border border-zinc-300 bg-transparent px-2.5 py-1.5 font-mono text-xs dark:border-zinc-700"
+                />
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="ABA $"
+                  value={splitAba}
+                  onChange={(e) => setSplitAba(e.target.value)}
+                  className="rounded-xl border border-zinc-300 bg-transparent px-2.5 py-1.5 font-mono text-xs dark:border-zinc-700"
+                />
+              </div>
+            ) : tenderType === "cash" ? (
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="Cash tendered ($)"
+                  value={cashTendered}
+                  onChange={(e) => setCashTendered(e.target.value)}
+                  className="flex-1 rounded-xl border border-zinc-300 bg-transparent px-3 py-1.5 font-mono text-xs dark:border-zinc-700"
+                />
+                {[10, 20, 50].map((amt) => (
+                  <button
+                    key={amt}
+                    type="button"
+                    onClick={() => setCashTendered(String(amt))}
+                    className="rounded-lg border border-zinc-300 px-2 py-1 font-mono hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                  >
+                    ${amt}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+
           <div className="space-y-1 text-sm">
             <div className="flex justify-between text-zinc-500">
               <span>Subtotal</span>
@@ -576,7 +842,14 @@ export default function PosTerminalPage() {
             </div>
             <div className="flex justify-between text-lg font-bold">
               <span>Grand Total</span>
-              <span className="font-mono">${grandTotal.toFixed(2)}</span>
+              <span className="font-mono">
+                ${grandTotal.toFixed(2)}
+                {currency === "KHR" && (
+                  <span className="ml-1.5 text-xs font-normal text-zinc-500">
+                    ({Math.round(grandTotal * Number(settings?.khr_exchange_rate ?? 4100)).toLocaleString()} ៛)
+                  </span>
+                )}
+              </span>
             </div>
           </div>
 
@@ -618,7 +891,7 @@ export default function PosTerminalPage() {
         }}
       />
 
-      <ReceiptModal receipt={receipt} onClose={() => setReceipt(null)} />
+      <ReceiptModal receipt={receipt} settings={settings} onClose={() => setReceipt(null)} />
     </div>
   );
 }

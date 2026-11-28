@@ -15,7 +15,11 @@ import type { UserRole } from "@/lib/types";
 
 const ROLE_SIDEBARS: Record<
   UserRole,
-  React.ComponentType<{ mobileOpen: boolean; onCloseMobile: () => void }>
+  React.ComponentType<{
+    mobileOpen: boolean;
+    desktopOpen?: boolean;
+    onCloseMobile: () => void;
+  }>
 > = {
   super_admin: SuperAdminSidebar,
   admin: AdminSidebar,
@@ -30,19 +34,29 @@ const ROLE_SIDEBARS: Record<
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [desktopOpen, setDesktopOpen] = useState(true);
 
   const Sidebar = (user?.role && ROLE_SIDEBARS[user.role]) || AdminSidebar;
+
+  function handleToggleSidebar() {
+    if (typeof window !== "undefined" && window.innerWidth >= 1024) {
+      setDesktopOpen((prev) => !prev);
+    } else {
+      setMobileOpen((prev) => !prev);
+    }
+  }
 
   return (
     <div className="flex min-h-screen bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
       <Sidebar
         mobileOpen={mobileOpen}
+        desktopOpen={desktopOpen}
         onCloseMobile={() => setMobileOpen(false)}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <Header
           title="Back-Office Management"
-          onOpenMobileMenu={() => setMobileOpen(true)}
+          onToggleSidebar={handleToggleSidebar}
         />
         <main className="flex-1 p-4 lg:p-8">{children}</main>
         <Footer />

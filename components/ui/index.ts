@@ -1,7 +1,10 @@
 export { Button } from "./Button";
 export { Card } from "./Card";
 export { DataTable, type Column } from "./DataTable";
+export { ImportExportBar } from "./ImportExportBar";
 export { Input, Select, Textarea } from "./Input";
+export { MultiSelect, type MultiSelectOption } from "./MultiSelect";
 export { PageHeader } from "./PageHeader";
+export { TableToolbar, type SortOption } from "./TableToolbar";
 export { Modal } from "../Modal";
 export { StatusBadge } from "../StatusBadge";
