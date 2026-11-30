@@ -58,9 +58,13 @@ export default function PosLayout({
         <div className="flex items-center gap-2.5">
           <LanguageToggleButton />
           <ThemeToggleButton />
-          <span className="hidden text-sm text-zinc-500 sm:inline">
+          <Link
+            href="/profile"
+            title={t("My Profile")}
+            className="hidden rounded-lg px-2 py-1 text-sm text-zinc-600 transition hover:bg-zinc-100 sm:inline dark:text-zinc-300 dark:hover:bg-zinc-800"
+          >
             {user.name}
-          </span>
+          </Link>
           {hasRole([
             "super_admin",
             "admin",

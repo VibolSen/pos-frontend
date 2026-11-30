@@ -53,12 +53,13 @@ export function Header({
           <Link
             href="/profile"
             title={t("My Profile")}
-            className="hidden items-center gap-2 rounded-xl border border-zinc-200/80 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 shadow-2xs transition hover:bg-zinc-50 sm:inline-flex dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            aria-label={t("My Profile")}
+            className="inline-flex items-center gap-2 rounded-xl border border-zinc-200/80 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 shadow-2xs transition hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
           >
             <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
               <FiUser className="h-3 w-3" />
             </span>
-            <span className="max-w-28 truncate">{user.name}</span>
+            <span className="hidden max-w-28 truncate sm:inline">{user.name}</span>
           </Link>
         )}
         {hasRole([
