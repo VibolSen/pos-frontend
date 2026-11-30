@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { FiMenu, FiMonitor, FiUser } from "react-icons/fi";
 import { useAuth } from "@/components/AuthProvider";
-import { usePreferences } from "@/components/PreferencesProvider";
+import { LanguageToggleButton, usePreferences } from "@/components/PreferencesProvider";
 import { ThemeToggleButton } from "@/components/ThemeProvider";
 
 export function Header({
@@ -42,6 +42,7 @@ export function Header({
       </div>
 
       <div className="flex items-center gap-2.5">
+        <LanguageToggleButton />
         <ThemeToggleButton />
         {user && (
           <Link

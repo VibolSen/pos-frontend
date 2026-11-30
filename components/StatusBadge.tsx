@@ -1,3 +1,7 @@
+"use client";
+
+import { usePreferences } from "@/components/PreferencesProvider";
+
 export function StatusBadge({
   label,
   tone = "neutral",
@@ -5,6 +9,7 @@ export function StatusBadge({
   label: string;
   tone?: "neutral" | "success" | "warning" | "danger" | "info";
 }) {
+  const { t } = usePreferences();
   const styles: Record<string, string> = {
     neutral:
       "bg-zinc-100 text-zinc-700 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700",
@@ -31,7 +36,7 @@ export function StatusBadge({
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize ${styles[tone]}`}
     >
       <span className={`h-1.5 w-1.5 rounded-full ${dotStyles[tone]}`} />
-      {label}
+      {t(label)}
     </span>
   );
 }

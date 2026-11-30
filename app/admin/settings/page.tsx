@@ -42,13 +42,13 @@ export default function AdminSettingsPage() {
       }
     } catch (err) {
       showToast(
-        err instanceof Error ? err.message : t("Failed to load settings."),
+        err instanceof Error ? err.message : "Failed to load settings.",
         "error"
       );
     } finally {
       setLoading(false);
     }
-  }, [setBackgroundColor, setLanguage, showToast, t]);
+  }, [setBackgroundColor, setLanguage, showToast]);
 
   useEffect(() => {
     const tmr = setTimeout(loadSettings, 0);

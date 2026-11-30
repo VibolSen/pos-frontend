@@ -137,3 +137,20 @@ export function usePreferences() {
   }
   return ctx;
 }
+
+export function LanguageToggleButton() {
+  const { language, setLanguage } = usePreferences();
+  const nextLang: AppLanguage = language === "en" ? "km" : "en";
+
+  return (
+    <button
+      type="button"
+      onClick={() => setLanguage(nextLang)}
+      aria-label={language === "en" ? "Switch to Khmer" : "Switch to English"}
+      title={language === "en" ? "Switch to Khmer (ភាសាខ្មែរ)" : "Switch to English"}
+      className="inline-flex items-center justify-center rounded-xl border border-zinc-200/80 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-700 shadow-2xs transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+    >
+      {language === "en" ? "ខ្មែរ" : "EN"}
+    </button>
+  );
+}

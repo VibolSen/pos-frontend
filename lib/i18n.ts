@@ -338,6 +338,21 @@ const KM_TRANSLATIONS: Record<string, string> = {
   "Units Sold": "ចំនួនលក់បាន",
   "User": "អ្នកប្រើប្រាស់",
   "Variance": "ភាពខុសគ្នា",
+
+  // Statuses & POS Layout
+  "Loading POS terminal...": "កំពុងផ្ទុកម៉ាស៊ីនគិតលុយ (POS)...",
+  "completed": "បានបញ្ចប់",
+  "pending": "កំពុងរង់ចាំ",
+  "cancelled": "បានបោះបង់",
+  "voided": "បានលុបចោល",
+  "refunded": "បានសងប្រាក់វិញ",
+  "active": "សកម្ម",
+  "inactive": "អសកម្ម",
+  "open": "បើក",
+  "closed": "បានបិទ",
+  "approved": "បានអនុម័ត",
+  "received": "បានទទួល",
+  "draft": "ព្រាង",
 };
 
 export function translate(lang: AppLanguage, text: string): string {

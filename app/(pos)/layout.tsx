@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
+import { LanguageToggleButton, usePreferences } from "@/components/PreferencesProvider";
 import { StatusBadge } from "@/components/StatusBadge";
 import { ThemeToggleButton } from "@/components/ThemeProvider";
 
@@ -13,6 +14,7 @@ export default function PosLayout({
   children: React.ReactNode;
 }) {
   const { user, loading, logout, hasRole } = useAuth();
+  const { t } = usePreferences();
   const router = useRouter();
 
   useEffect(() => {
@@ -37,7 +39,7 @@ export default function PosLayout({
   if (loading || !user) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-(--background) text-sm text-zinc-500">
-        Loading POS terminal...
+        {t("Loading POS terminal...")}
       </div>
     );
   }
@@ -47,13 +49,14 @@ export default function PosLayout({
       <header className="flex h-14 items-center justify-between border-b border-zinc-200 bg-white px-4 lg:px-6 dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex items-center gap-3">
           <span className="text-base font-bold tracking-tight">
-            POS Terminal
+            {t("POS Terminal")}
           </span>
-          <StatusBadge label={`Outlet #${user.outlet_id ?? 1}`} tone="neutral" />
+          <StatusBadge label={`${t("Outlet")} #${user.outlet_id ?? 1}`} tone="neutral" />
           <StatusBadge label={user.role} tone="info" />
         </div>
 
         <div className="flex items-center gap-2.5">
+          <LanguageToggleButton />
           <ThemeToggleButton />
           <span className="hidden text-sm text-zinc-500 sm:inline">
             {user.name}
@@ -69,7 +72,7 @@ export default function PosLayout({
               href="/admin/dashboard"
               className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
             >
-              Admin Back-Office
+              {t("Admin Back-Office")}
             </Link>
           )}
           <button
@@ -80,7 +83,7 @@ export default function PosLayout({
             }}
             className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
           >
-            Sign Out
+            {t("Sign Out")}
           </button>
         </div>
       </header>

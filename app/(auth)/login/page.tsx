@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
-import { usePreferences } from "@/components/PreferencesProvider";
+import { LanguageToggleButton, usePreferences } from "@/components/PreferencesProvider";
 import { getDefaultRouteForRole } from "@/components/RoleLayoutFrame";
 import { ThemeToggleButton } from "@/components/ThemeProvider";
 import { API_BASE_URL, ApiError } from "@/lib/api";
@@ -56,7 +56,10 @@ export default function LoginPage() {
             </p>
           </div>
         </div>
-        <ThemeToggleButton />
+        <div className="flex items-center gap-2">
+          <LanguageToggleButton />
+          <ThemeToggleButton />
+        </div>
       </div>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
