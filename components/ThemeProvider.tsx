@@ -37,6 +37,17 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
     document.documentElement.classList.toggle("dark", initial === "dark");
     queueMicrotask(() => setTheme(initial));
+
+    function handleThemeSync(e: Event) {
+      const next = (e as CustomEvent<Theme>).detail;
+      if (next !== "light" && next !== "dark") return;
+      document.documentElement.classList.toggle("dark", next === "dark");
+      window.localStorage.setItem(THEME_STORAGE_KEY, next);
+      setTheme(next);
+    }
+
+    window.addEventListener("pos-theme-sync", handleThemeSync);
+    return () => window.removeEventListener("pos-theme-sync", handleThemeSync);
   }, []);
 
   const toggleTheme = useCallback(() => {
@@ -44,6 +55,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       const next: Theme = prev === "dark" ? "light" : "dark";
       document.documentElement.classList.toggle("dark", next === "dark");
       window.localStorage.setItem(THEME_STORAGE_KEY, next);
+      queueMicrotask(() => {
+        window.dispatchEvent(new CustomEvent("pos-theme-manual", { detail: next }));
+      });
       return next;
     });
   }, []);

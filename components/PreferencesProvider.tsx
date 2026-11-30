@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { getSettings, getStoredToken } from "@/lib/api";
-import { translate, type AppLanguage } from "@/lib/i18n";
+import { isDarkHex, translate, type AppLanguage } from "@/lib/i18n";
 
 interface PreferencesContextValue {
   language: AppLanguage;
@@ -23,13 +23,17 @@ const BG_STORAGE_KEY = "pos_bg_color";
 
 const PreferencesContext = createContext<PreferencesContextValue | null>(null);
 
-function applyBackgroundVar(color: string) {
+function applyBackgroundVar(color: string, syncTheme = false) {
   if (typeof document === "undefined") return;
   if (!color || color === "default") {
     document.documentElement.style.removeProperty("--background");
     return;
   }
   document.documentElement.style.setProperty("--background", color);
+  if (syncTheme) {
+    const nextTheme = isDarkHex(color) ? "dark" : "light";
+    window.dispatchEvent(new CustomEvent("pos-theme-sync", { detail: nextTheme }));
+  }
 }
 
 export function PreferencesProvider({
@@ -38,7 +42,7 @@ export function PreferencesProvider({
   children: React.ReactNode;
 }) {
   const [language, setLanguageState] = useState<AppLanguage>("en");
-  const [backgroundColor, setBackgroundColorState] = useState<string>("#f8fafc");
+  const [backgroundColor, setBackgroundColorState] = useState<string>("default");
 
   useEffect(() => {
     const savedLang = window.localStorage.getItem(LANG_STORAGE_KEY);
@@ -49,11 +53,29 @@ export function PreferencesProvider({
       queueMicrotask(() => setLanguageState(savedLang));
     }
     if (savedBg) {
-      applyBackgroundVar(savedBg);
+      applyBackgroundVar(savedBg, savedBg !== "default");
       queueMicrotask(() => setBackgroundColorState(savedBg));
     }
 
-    if (!getStoredToken()) return;
+    function handleManualTheme(e: Event) {
+      const nextTheme = (e as CustomEvent<"light" | "dark">).detail;
+      setBackgroundColorState((current) => {
+        if (!current || current === "default") return current;
+        const colorIsDark = isDarkHex(current);
+        if ((nextTheme === "dark" && !colorIsDark) || (nextTheme === "light" && colorIsDark)) {
+          applyBackgroundVar("default");
+          window.localStorage.setItem(BG_STORAGE_KEY, "default");
+          return "default";
+        }
+        return current;
+      });
+    }
+
+    window.addEventListener("pos-theme-manual", handleManualTheme);
+
+    if (!getStoredToken()) {
+      return () => window.removeEventListener("pos-theme-manual", handleManualTheme);
+    }
 
     let cancelled = false;
     getSettings()
@@ -67,7 +89,7 @@ export function PreferencesProvider({
         }
         if (res.data.background_color) {
           setBackgroundColorState(res.data.background_color);
-          applyBackgroundVar(res.data.background_color);
+          applyBackgroundVar(res.data.background_color, res.data.background_color !== "default");
           window.localStorage.setItem(BG_STORAGE_KEY, res.data.background_color);
         }
       })
@@ -77,6 +99,7 @@ export function PreferencesProvider({
 
     return () => {
       cancelled = true;
+      window.removeEventListener("pos-theme-manual", handleManualTheme);
     };
   }, []);
 
@@ -87,9 +110,10 @@ export function PreferencesProvider({
   }, []);
 
   const setBackgroundColor = useCallback((color: string) => {
-    setBackgroundColorState(color);
-    applyBackgroundVar(color);
-    window.localStorage.setItem(BG_STORAGE_KEY, color);
+    const normalized = color || "default";
+    setBackgroundColorState(normalized);
+    applyBackgroundVar(normalized, normalized !== "default");
+    window.localStorage.setItem(BG_STORAGE_KEY, normalized);
   }, []);
 
   const t = useCallback(

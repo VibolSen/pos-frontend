@@ -111,7 +111,7 @@ export default function AdminSettingsPage() {
                 </label>
                 <button
                   type="button"
-                  onClick={() => setBackgroundColor("#f8fafc")}
+                  onClick={() => setBackgroundColor("default")}
                   className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 hover:underline dark:text-emerald-400"
                 >
                   <FiRotateCcw className="h-3 w-3" />
@@ -139,16 +139,16 @@ export default function AdminSettingsPage() {
                   );
                 })}
                 <label
-                  title="Custom Color"
+                  title={t("Custom Color")}
                   className="flex h-8 cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-2.5 text-xs font-mono text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
                 >
                   <input
                     type="color"
-                    value={backgroundColor}
+                    value={backgroundColor === "default" ? "#f8fafc" : backgroundColor}
                     onChange={(e) => setBackgroundColor(e.target.value)}
                     className="h-4 w-4 cursor-pointer border-0 bg-transparent p-0"
                   />
-                  <span>{backgroundColor}</span>
+                  <span>{backgroundColor === "default" ? t("Default") : backgroundColor}</span>
                 </label>
               </div>
             </div>

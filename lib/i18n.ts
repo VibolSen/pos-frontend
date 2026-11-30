@@ -11,6 +11,16 @@ export const BG_PRESETS = [
   { label: "Obsidian", value: "#09090b" },
 ];
 
+export function isDarkHex(color: string): boolean {
+  const match = /^#([0-9a-f]{6})$/i.exec(color.trim());
+  if (!match) return false;
+  const hex = match[1];
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+  return 0.299 * r + 0.587 * g + 0.114 * b < 140;
+}
+
 const KM_TRANSLATIONS: Record<string, string> = {
   // Sidebar Groups
   "Overview": "ទិដ្ឋភាពទូទៅ",
@@ -69,6 +79,8 @@ const KM_TRANSLATIONS: Record<string, string> = {
   "Save Settings": "រក្សាទុកការកំណត់",
   "Saving...": "កំពុងរក្សាទុក...",
   "Reset Default": "កំណត់លំនាំដើម",
+  "Custom Color": "ពណ៌ផ្ទាល់ខ្លួន",
+  "Default": "លំនាំដើម",
   "Loading settings...": "កំពុងផ្ទុកការកំណត់...",
   "System settings saved.": "បានរក្សាទុកការកំណត់ប្រព័ន្ធ។",
   "Failed to load settings.": "មិនអាចផ្ទុកការកំណត់បានទេ។",
