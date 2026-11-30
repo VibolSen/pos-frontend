@@ -129,7 +129,7 @@ export default function CustomerCatalogPage() {
                 onClick={() => setSelectedCategory("")}
                 className={`rounded-full px-3 py-1 text-xs font-medium ${
                   selectedCategory === ""
-                    ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                    ? "bg-emerald-600 text-white"
                     : "border border-zinc-300 dark:border-zinc-700"
                 }`}
               >
@@ -142,7 +142,7 @@ export default function CustomerCatalogPage() {
                   onClick={() => setSelectedCategory(String(cat.id))}
                   className={`rounded-full px-3 py-1 text-xs font-medium ${
                     selectedCategory === String(cat.id)
-                      ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                      ? "bg-emerald-600 text-white"
                       : "border border-zinc-300 dark:border-zinc-700"
                   }`}
                 >

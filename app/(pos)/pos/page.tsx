@@ -407,7 +407,7 @@ export default function PosTerminalPage() {
             />
             <button
               type="submit"
-              className="rounded-xl bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
+              className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
             >
               {t("Add")}
             </button>
@@ -421,7 +421,7 @@ export default function PosTerminalPage() {
             placeholder={t("Search products by name or SKU...")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="flex-1 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-zinc-900 dark:border-zinc-700 dark:bg-zinc-900"
+            className="flex-1 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900"
           />
           <div className="flex gap-1.5 overflow-x-auto pb-1">
             <button
@@ -429,7 +429,7 @@ export default function PosTerminalPage() {
               onClick={() => setSelectedCategory("")}
               className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
                 selectedCategory === ""
-                  ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                  ? "bg-emerald-600 text-white"
                   : "border border-zinc-300 bg-white text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
               }`}
             >
@@ -442,7 +442,7 @@ export default function PosTerminalPage() {
                 onClick={() => setSelectedCategory(String(cat.id))}
                 className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
                   selectedCategory === String(cat.id)
-                    ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                    ? "bg-emerald-600 text-white"
                     : "border border-zinc-300 bg-white text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
                 }`}
               >

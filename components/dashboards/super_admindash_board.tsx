@@ -77,7 +77,7 @@ export function SuperAdminDashboardView() {
           </Link>
           <Link
             href="/super_admin/users"
-            className="rounded-xl bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
+            className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
           >
             {t("Manage Users & Roles")}
           </Link>

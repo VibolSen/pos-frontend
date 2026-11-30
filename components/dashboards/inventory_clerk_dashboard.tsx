@@ -81,7 +81,7 @@ export function InventoryClerkDashboardView() {
         </div>
         <Link
           href="/admin/inventory"
-          className="rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
+          className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500"
         >
           Open Inventory Manager
         </Link>
