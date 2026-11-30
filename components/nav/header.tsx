@@ -16,11 +16,16 @@ export function Header({
   onOpenMobileMenu?: () => void;
 }) {
   const { user, hasRole } = useAuth();
-  const { t } = usePreferences();
+  const { backgroundColor, t } = usePreferences();
   const handleToggle = onToggleSidebar ?? onOpenMobileMenu;
+  const hasCustomBg = backgroundColor !== "default";
 
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between border-b border-zinc-200/80 bg-white/80 px-4 backdrop-blur-md lg:px-8 dark:border-zinc-800/80 dark:bg-zinc-950/80">
+    <header
+      className={`sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between border-b border-zinc-200/80 px-4 backdrop-blur-md lg:px-8 dark:border-zinc-800/80 ${
+        hasCustomBg ? "bg-(--background)" : "bg-white/80 dark:bg-zinc-950/80"
+      }`}
+    >
       <div className="flex items-center gap-3">
         {handleToggle && (
           <button

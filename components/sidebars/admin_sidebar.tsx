@@ -210,9 +210,10 @@ export function SidebarFrame({
   onCloseMobile: () => void;
 }) {
   const { user, logout, hasRole } = useAuth();
-  const { t } = usePreferences();
+  const { backgroundColor, t } = usePreferences();
   const pathname = usePathname();
   const router = useRouter();
+  const hasCustomBg = backgroundColor !== "default";
 
   async function handleLogout() {
     await logout();
@@ -222,7 +223,11 @@ export function SidebarFrame({
   return (
     <>
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex h-screen shrink-0 flex-col border-r border-zinc-200/80 bg-white/95 backdrop-blur-md transition-all duration-200 lg:sticky lg:top-0 lg:translate-x-0 dark:border-zinc-800/80 dark:bg-zinc-950/95 ${
+        className={`fixed inset-y-0 left-0 z-40 flex h-screen shrink-0 flex-col border-r border-zinc-200/80 backdrop-blur-md transition-all duration-200 lg:sticky lg:top-0 lg:translate-x-0 dark:border-zinc-800/80 ${
+          hasCustomBg
+            ? "bg-(--background)"
+            : "bg-white/95 dark:bg-zinc-950/95"
+        } ${
           mobileOpen ? "w-64 translate-x-0" : "w-64 -translate-x-full"
         } ${desktopOpen ? "lg:w-64" : "lg:w-16"}`}
       >
