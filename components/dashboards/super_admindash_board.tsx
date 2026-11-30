@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { StatusBadge } from "@/components/StatusBadge";
+import { usePreferences } from "@/components/PreferencesProvider";
 import { useToast } from "@/components/ToastProvider";
 import { getOutlets, getUsers } from "@/lib/api";
 import type { Outlet, User } from "@/lib/types";
 import { AdminDashboardView } from "./admin_dashboard";
 
 export function SuperAdminDashboardView() {
+  const { t } = usePreferences();
   const { showToast } = useToast();
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [users, setUsers] = useState<User[]>([]);
@@ -40,13 +42,13 @@ export function SuperAdminDashboardView() {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold tracking-tight">
-              Platform Super Admin
+              {t("Platform Super Admin")}
             </h1>
-            <StatusBadge label={`${outlets.length} Outlets`} tone="info" />
-            <StatusBadge label={`${users.length} Staff`} tone="success" />
+            <StatusBadge label={`${outlets.length} ${t("Outlets")}`} tone="info" />
+            <StatusBadge label={`${users.length} ${t("Staff")}`} tone="success" />
           </div>
           <p className="mt-1 text-sm text-zinc-500">
-            Multi-outlet oversight, staff RBAC, and store analytics
+            {t("Multi-outlet oversight, staff RBAC, and store analytics")}
           </p>
         </div>
 
@@ -57,7 +59,7 @@ export function SuperAdminDashboardView() {
             className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
           >
             {outlets.length === 0 ? (
-              <option value={1}>Outlet #1</option>
+              <option value={1}>{t("Outlet")} #1</option>
             ) : (
               outlets.map((o) => (
                 <option key={o.id} value={o.id}>
@@ -71,13 +73,13 @@ export function SuperAdminDashboardView() {
             href="/super_admin/outlets"
             className="rounded-xl border border-zinc-300 px-3.5 py-2 text-xs font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
           >
-            Manage Outlets
+            {t("Manage Outlets")}
           </Link>
           <Link
             href="/super_admin/users"
             className="rounded-xl bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
           >
-            Manage Users & Roles
+            {t("Manage Users & Roles")}
           </Link>
         </div>
       </div>

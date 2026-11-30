@@ -1,7 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {
+  FiAlertTriangle,
+  FiDollarSign,
+  FiRotateCcw,
+  FiShoppingBag,
+  FiShoppingCart,
+  FiTrendingUp,
+  FiTruck,
+  FiUsers,
+} from "react-icons/fi";
 import { useAuth } from "@/components/AuthProvider";
+import { usePreferences } from "@/components/PreferencesProvider";
 import { StatusBadge } from "@/components/StatusBadge";
 import { useToast } from "@/components/ToastProvider";
 import {
@@ -25,6 +36,7 @@ export function formatMoney(value: number | string | undefined) {
 
 export function AdminDashboardView({ outletIdOverride }: { outletIdOverride?: number }) {
   const { user } = useAuth();
+  const { t } = usePreferences();
   const { showToast } = useToast();
   const outletId = outletIdOverride ?? user?.outlet_id ?? 1;
 
@@ -63,8 +75,13 @@ export function AdminDashboardView({ outletIdOverride }: { outletIdOverride?: nu
 
   if (loading) {
     return (
-      <div className="py-12 text-center text-sm text-zinc-500">
-        Loading dashboard analytics...
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <div
+            key={i}
+            className="h-28 animate-pulse rounded-2xl border border-zinc-200/80 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"
+          />
+        ))}
       </div>
     );
   }
@@ -74,44 +91,60 @@ export function AdminDashboardView({ outletIdOverride }: { outletIdOverride?: nu
 
   const kpiCards = [
     {
-      label: "Total Sales",
+      label: t("Total Sales"),
       value: formatMoney(metrics?.total_sales),
       change: metrics?.total_sales_change ?? "",
+      Icon: FiDollarSign,
+      tint: "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400",
     },
     {
-      label: "Profit",
+      label: t("Profit"),
       value: formatMoney(metrics?.profit),
       change: metrics?.profit_change ?? "",
+      Icon: FiTrendingUp,
+      tint: "bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400",
     },
     {
-      label: "Total Purchase",
+      label: t("Total Purchase"),
       value: formatMoney(metrics?.total_purchase),
       change: metrics?.total_purchase_change ?? "",
+      Icon: FiShoppingBag,
+      tint: "bg-violet-50 text-violet-600 dark:bg-violet-950/60 dark:text-violet-400",
     },
     {
-      label: "Sales Return",
+      label: t("Sales Return"),
       value: formatMoney(metrics?.total_sales_return),
       change: metrics?.total_sales_return_change ?? "",
+      Icon: FiRotateCcw,
+      tint: "bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400",
     },
     {
-      label: "Orders",
+      label: t("Orders"),
       value: String(counts?.orders ?? 0),
-      change: "Completed",
+      change: t("Completed"),
+      Icon: FiShoppingCart,
+      tint: "bg-teal-50 text-teal-600 dark:bg-teal-950/60 dark:text-teal-400",
     },
     {
-      label: "Low Stock Items",
+      label: t("Low Stock Items"),
       value: String(counts?.low_stock ?? 0),
-      change: "Needs reorder",
+      change: t("Needs reorder"),
+      Icon: FiAlertTriangle,
+      tint: "bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400",
     },
     {
-      label: "Customers",
+      label: t("Customers"),
       value: String(counts?.customers ?? 0),
-      change: "Registered",
+      change: t("Registered"),
+      Icon: FiUsers,
+      tint: "bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400",
     },
     {
-      label: "Suppliers",
+      label: t("Suppliers"),
       value: String(counts?.suppliers ?? 0),
-      change: "Active",
+      change: t("Active"),
+      Icon: FiTruck,
+      tint: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300",
     },
   ];
 
@@ -123,24 +156,34 @@ export function AdminDashboardView({ outletIdOverride }: { outletIdOverride?: nu
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Admin Dashboard</h1>
+        <h1 className="text-2xl font-bold tracking-tight">{t("Admin Dashboard")}</h1>
         <p className="text-sm text-zinc-500">
-          Outlet #{outletId} sales, inventory, and financial overview
+          {t("Outlet")} #{outletId} — {t("sales, inventory, and financial overview")}
         </p>
       </div>
 
       {/* KPI Grid */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {kpiCards.map((card) => (
-          <div
-            key={card.label}
-            className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"
-          >
-            <p className="text-xs font-medium text-zinc-500">{card.label}</p>
-            <p className="mt-2 font-mono text-2xl font-bold">{card.value}</p>
-            <p className="mt-1 text-xs text-zinc-400">{card.change}</p>
-          </div>
-        ))}
+        {kpiCards.map((card) => {
+          const Icon = card.Icon;
+          return (
+            <div
+              key={card.label}
+              className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-xs ring-1 ring-zinc-950/[0.03] transition hover:shadow-sm dark:border-zinc-800/80 dark:bg-zinc-900 dark:ring-white/[0.04]"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">{card.label}</p>
+                  <p className="mt-2 font-mono text-2xl font-bold tracking-tight">{card.value}</p>
+                  <p className="mt-1 text-xs text-zinc-400">{card.change}</p>
+                </div>
+                <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${card.tint}`}>
+                  <Icon className="h-5 w-5" />
+                </div>
+              </div>
+            </div>
+          );
+        })}
       </div>
 
       {/* Sales vs Purchases Chart & Top Categories */}
@@ -148,16 +191,16 @@ export function AdminDashboardView({ outletIdOverride }: { outletIdOverride?: nu
         <div className="rounded-2xl border border-zinc-200 bg-white p-6 lg:col-span-2 dark:border-zinc-800 dark:bg-zinc-900">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-base font-semibold">
-              Monthly Sales vs Purchases
+              {t("Monthly Sales vs Purchases")}
             </h2>
             <div className="flex gap-4 text-xs text-zinc-500">
               <span className="flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" />
-                Sales
+                {t("Sales")}
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-sm bg-zinc-400" />
-                Purchases
+                {t("Purchases")}
               </span>
             </div>
           </div>
@@ -190,7 +233,7 @@ export function AdminDashboardView({ outletIdOverride }: { outletIdOverride?: nu
         </div>
 
         <div className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
-          <h2 className="mb-4 text-base font-semibold">Top Categories</h2>
+          <h2 className="mb-4 text-base font-semibold">{t("Top Categories")}</h2>
           <div className="space-y-4">
             {charts?.top_categories.map((cat) => (
               <div key={cat.name}>
@@ -215,7 +258,7 @@ export function AdminDashboardView({ outletIdOverride }: { outletIdOverride?: nu
       {/* Widgets */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
-          <h2 className="mb-4 text-base font-semibold">Top Selling Products</h2>
+          <h2 className="mb-4 text-base font-semibold">{t("Top Selling Products")}</h2>
           <ul className="divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
             {widgets?.top_selling.map((item) => (
               <li
@@ -237,7 +280,7 @@ export function AdminDashboardView({ outletIdOverride }: { outletIdOverride?: nu
         </div>
 
         <div className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
-          <h2 className="mb-4 text-base font-semibold">Low Stock Alerts</h2>
+          <h2 className="mb-4 text-base font-semibold">{t("Low Stock Alerts")}</h2>
           <ul className="divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
             {widgets?.low_stock.map((item) => (
               <li
@@ -258,15 +301,15 @@ export function AdminDashboardView({ outletIdOverride }: { outletIdOverride?: nu
         </div>
 
         <div className="rounded-2xl border border-zinc-200 bg-white p-6 lg:col-span-2 dark:border-zinc-800 dark:bg-zinc-900">
-          <h2 className="mb-4 text-base font-semibold">Recent Sales</h2>
+          <h2 className="mb-4 text-base font-semibold">{t("Recent Sales")}</h2>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-zinc-200 text-xs text-zinc-500 uppercase dark:border-zinc-800">
                 <tr>
-                  <th className="py-2 pr-4">Receipt / ID</th>
-                  <th className="py-2 pr-4">Cashier / Customer</th>
-                  <th className="py-2 pr-4">Status</th>
-                  <th className="py-2 text-right">Total</th>
+                  <th className="py-2 pr-4">{t("Receipt / ID")}</th>
+                  <th className="py-2 pr-4">{t("Cashier / Customer")}</th>
+                  <th className="py-2 pr-4">{t("Status")}</th>
+                  <th className="py-2 text-right">{t("Total")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">

@@ -88,14 +88,14 @@ export function RoleLayoutFrame({
 
   if (loading || !user || !hasRole(allowedRoles)) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-zinc-50 text-sm text-zinc-500 dark:bg-zinc-950">
+      <div className="flex min-h-screen items-center justify-center bg-(--background) text-sm text-zinc-500">
         Loading workspace...
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-screen bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+    <div className="flex min-h-screen bg-(--background) text-zinc-900 dark:text-zinc-100">
       <SidebarComponent
         mobileOpen={mobileOpen}
         desktopOpen={desktopOpen}

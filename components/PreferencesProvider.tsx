@@ -1,0 +1,115 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
+import { getSettings, getStoredToken } from "@/lib/api";
+import { translate, type AppLanguage } from "@/lib/i18n";
+
+interface PreferencesContextValue {
+  language: AppLanguage;
+  setLanguage: (lang: AppLanguage) => void;
+  backgroundColor: string;
+  setBackgroundColor: (color: string) => void;
+  t: (text: string) => string;
+}
+
+const LANG_STORAGE_KEY = "pos_language";
+const BG_STORAGE_KEY = "pos_bg_color";
+
+const PreferencesContext = createContext<PreferencesContextValue | null>(null);
+
+function applyBackgroundVar(color: string) {
+  if (typeof document === "undefined") return;
+  if (!color || color === "default") {
+    document.documentElement.style.removeProperty("--background");
+    return;
+  }
+  document.documentElement.style.setProperty("--background", color);
+}
+
+export function PreferencesProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const [language, setLanguageState] = useState<AppLanguage>("en");
+  const [backgroundColor, setBackgroundColorState] = useState<string>("#f8fafc");
+
+  useEffect(() => {
+    const savedLang = window.localStorage.getItem(LANG_STORAGE_KEY);
+    const savedBg = window.localStorage.getItem(BG_STORAGE_KEY);
+
+    if (savedLang === "en" || savedLang === "km") {
+      document.documentElement.lang = savedLang;
+      queueMicrotask(() => setLanguageState(savedLang));
+    }
+    if (savedBg) {
+      applyBackgroundVar(savedBg);
+      queueMicrotask(() => setBackgroundColorState(savedBg));
+    }
+
+    if (!getStoredToken()) return;
+
+    let cancelled = false;
+    getSettings()
+      .then((res) => {
+        if (cancelled) return;
+        const lang = res.data.language;
+        if (lang === "en" || lang === "km") {
+          setLanguageState(lang);
+          document.documentElement.lang = lang;
+          window.localStorage.setItem(LANG_STORAGE_KEY, lang);
+        }
+        if (res.data.background_color) {
+          setBackgroundColorState(res.data.background_color);
+          applyBackgroundVar(res.data.background_color);
+          window.localStorage.setItem(BG_STORAGE_KEY, res.data.background_color);
+        }
+      })
+      .catch(() => {
+        // Ignore startup sync failures (e.g., expired token or offline)
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const setLanguage = useCallback((lang: AppLanguage) => {
+    setLanguageState(lang);
+    document.documentElement.lang = lang;
+    window.localStorage.setItem(LANG_STORAGE_KEY, lang);
+  }, []);
+
+  const setBackgroundColor = useCallback((color: string) => {
+    setBackgroundColorState(color);
+    applyBackgroundVar(color);
+    window.localStorage.setItem(BG_STORAGE_KEY, color);
+  }, []);
+
+  const t = useCallback(
+    (text: string) => translate(language, text),
+    [language]
+  );
+
+  return (
+    <PreferencesContext.Provider
+      value={{ language, setLanguage, backgroundColor, setBackgroundColor, t }}
+    >
+      {children}
+    </PreferencesContext.Provider>
+  );
+}
+
+export function usePreferences() {
+  const ctx = useContext(PreferencesContext);
+  if (!ctx) {
+    throw new Error("usePreferences must be used inside PreferencesProvider");
+  }
+  return ctx;
+}

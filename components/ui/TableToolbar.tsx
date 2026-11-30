@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FiArrowDown, FiArrowUp, FiFilter, FiSearch, FiX } from "react-icons/fi";
 import { LuArrowUpDown } from "react-icons/lu";
+import { usePreferences } from "@/components/PreferencesProvider";
 
 export interface SortOption {
   key: string;
@@ -34,6 +35,7 @@ export function TableToolbar({
   onSortChange?: (key: string | null, dir: "asc" | "desc") => void;
   className?: string;
 }) {
+  const { t } = usePreferences();
   const [filterOpen, setFilterOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
   const filterRef = useRef<HTMLDivElement | null>(null);
@@ -74,8 +76,8 @@ export function TableToolbar({
           type="search"
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
-          placeholder={searchPlaceholder}
-          className="w-full rounded-xl border border-zinc-200 bg-white py-2 pr-3 pl-9 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+          placeholder={t(searchPlaceholder)}
+          className="w-full rounded-xl border border-zinc-200/90 bg-white py-2 pr-3 pl-9 text-sm text-zinc-900 shadow-2xs transition placeholder:text-zinc-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 focus:outline-none dark:border-zinc-700/80 dark:bg-zinc-900 dark:text-zinc-100"
         />
       </div>
 
@@ -95,7 +97,7 @@ export function TableToolbar({
             }`}
           >
             <FiFilter className="h-4 w-4" />
-            <span>Filter</span>
+            <span>{t("Filter")}</span>
             {activeFilterCount > 0 && (
               <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-600 px-1.5 text-xs font-semibold text-white">
                 {activeFilterCount}
@@ -104,10 +106,10 @@ export function TableToolbar({
           </button>
 
           {filterOpen && (
-            <div className="absolute right-0 z-30 mt-2 w-72 rounded-2xl border border-zinc-200 bg-white p-4 shadow-xl sm:left-0 sm:right-auto dark:border-zinc-700 dark:bg-zinc-900">
+            <div className="absolute right-0 z-30 mt-2 w-72 rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-xl ring-1 ring-zinc-950/5 sm:left-0 sm:right-auto dark:border-zinc-700 dark:bg-zinc-900 dark:ring-white/10">
               <div className="mb-3 flex items-center justify-between border-b border-zinc-100 pb-2 dark:border-zinc-800">
                 <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-                  Filters
+                  {t("Filters")}
                 </span>
                 {activeFilterCount > 0 && onClearFilters && (
                   <button
@@ -116,7 +118,7 @@ export function TableToolbar({
                     className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 hover:underline dark:text-emerald-400"
                   >
                     <FiX className="h-3 w-3" />
-                    <span>Clear all</span>
+                    <span>{t("Clear all")}</span>
                   </button>
                 )}
               </div>
@@ -150,14 +152,14 @@ export function TableToolbar({
             ) : (
               <LuArrowUpDown className="h-4 w-4" />
             )}
-            <span>{activeSortOption ? activeSortOption.label : "Sort"}</span>
+            <span>{activeSortOption ? t(activeSortOption.label) : t("Sort")}</span>
           </button>
 
           {sortOpen && (
-            <div className="absolute right-0 z-30 mt-2 w-60 rounded-2xl border border-zinc-200 bg-white p-2 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+            <div className="absolute right-0 z-30 mt-2 w-60 rounded-2xl border border-zinc-200/80 bg-white p-2 shadow-xl ring-1 ring-zinc-950/5 dark:border-zinc-700 dark:bg-zinc-900 dark:ring-white/10">
               <div className="mb-1 flex items-center justify-between border-b border-zinc-100 px-2 py-1.5 dark:border-zinc-800">
                 <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-                  Sort by
+                  {t("Sort by")}
                 </span>
                 {sortKey && (
                   <button
@@ -168,7 +170,7 @@ export function TableToolbar({
                     }}
                     className="text-xs font-medium text-emerald-600 hover:underline dark:text-emerald-400"
                   >
-                    Reset
+                    {t("Reset")}
                   </button>
                 )}
               </div>
@@ -195,7 +197,7 @@ export function TableToolbar({
                         }}
                         className="flex-1 text-left font-medium"
                       >
-                        {opt.label}
+                        {t(opt.label)}
                       </button>
                       <div className="flex items-center gap-1">
                         <button

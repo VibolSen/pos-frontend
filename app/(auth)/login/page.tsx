@@ -3,12 +3,14 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
+import { usePreferences } from "@/components/PreferencesProvider";
 import { getDefaultRouteForRole } from "@/components/RoleLayoutFrame";
 import { ThemeToggleButton } from "@/components/ThemeProvider";
 import { API_BASE_URL, ApiError } from "@/lib/api";
 
 export default function LoginPage() {
   const { user, loading, login } = useAuth();
+  const { t } = usePreferences();
   const router = useRouter();
   const [email, setEmail] = useState("superadmin@pos.com");
   const [password, setPassword] = useState("password");
@@ -33,7 +35,7 @@ export default function LoginPage() {
       if (err instanceof ApiError) {
         setError(err.message);
       } else {
-        setError("Unable to reach backend API. Make sure Laravel is running.");
+        setError(t("Unable to reach backend API. Make sure Laravel is running."));
       }
     } finally {
       setSubmitting(false);
@@ -41,21 +43,26 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="rounded-2xl border border-zinc-200 bg-white p-8 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+    <div className="rounded-3xl border border-zinc-200/80 bg-white/95 p-8 shadow-xl ring-1 ring-zinc-950/5 backdrop-blur-md dark:border-zinc-800/80 dark:bg-zinc-900/95 dark:ring-white/10">
       <div className="mb-6 flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">POS System</h1>
-          <p className="mt-1 text-sm text-zinc-500">
-            Sign in with your staff account
-          </p>
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-600 text-lg font-extrabold text-white shadow-sm">
+            P
+          </div>
+          <div>
+            <h1 className="text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">{t("POS System")}</h1>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              {t("Sign in with your staff account")}
+            </p>
+          </div>
         </div>
         <ThemeToggleButton />
       </div>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="email" className="text-sm font-medium">
-            Email
+          <label htmlFor="email" className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+            {t("Email")}
           </label>
           <input
             id="email"
@@ -63,13 +70,13 @@ export default function LoginPage() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="rounded-xl border border-zinc-300 bg-transparent px-3.5 py-2.5 text-sm outline-none focus:border-zinc-900 dark:border-zinc-700 dark:focus:border-zinc-200"
+            className="rounded-xl border border-zinc-200/90 bg-white px-3.5 py-2.5 text-sm shadow-2xs outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:border-zinc-700/80 dark:bg-zinc-950"
           />
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="password" className="text-sm font-medium">
-            Password
+          <label htmlFor="password" className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+            {t("Password")}
           </label>
           <input
             id="password"
@@ -77,12 +84,12 @@ export default function LoginPage() {
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="rounded-xl border border-zinc-300 bg-transparent px-3.5 py-2.5 text-sm outline-none focus:border-zinc-900 dark:border-zinc-700 dark:focus:border-zinc-200"
+            className="rounded-xl border border-zinc-200/90 bg-white px-3.5 py-2.5 text-sm shadow-2xs outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:border-zinc-700/80 dark:bg-zinc-950"
           />
         </div>
 
         {error && (
-          <p className="rounded-xl border border-red-300 bg-red-50 px-3.5 py-2.5 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/50 dark:text-red-300">
+          <p className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700 dark:border-red-900/70 dark:bg-red-950/50 dark:text-red-300">
             {error}
           </p>
         )}
@@ -90,9 +97,9 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={submitting}
-          className="mt-2 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+          className="mt-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-500 active:scale-[0.99] disabled:opacity-50"
         >
-          {submitting ? "Signing in..." : "Sign In"}
+          {submitting ? t("Signing in...") : t("Sign In")}
         </button>
       </form>
 

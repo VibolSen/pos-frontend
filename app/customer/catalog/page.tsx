@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { FiPlus, FiShoppingBag } from "react-icons/fi";
+import { usePreferences } from "@/components/PreferencesProvider";
 import { useToast } from "@/components/ToastProvider";
 import { Button, Card, DataTable, Input, PageHeader, StatusBadge, type Column } from "@/components/ui";
 import { getCategories, getMyCustomerOrders, getProducts, placeCustomerOrder } from "@/lib/api";
 import type { Category, CustomerOrder, Product } from "@/lib/types";
 
 export default function CustomerCatalogPage() {
+  const { t } = usePreferences();
   const { showToast } = useToast();
   const [tab, setTab] = useState<"catalog" | "orders">("catalog");
   const [products, setProducts] = useState<Product[]>([]);
@@ -94,15 +96,15 @@ export default function CustomerCatalogPage() {
         actions={
           <div className="flex items-center gap-2">
             <Button variant={tab === "catalog" ? "primary" : "secondary"} onClick={() => setTab("catalog")}>
-              Catalog
+              {t("Catalog")}
             </Button>
             <Button variant={tab === "orders" ? "primary" : "secondary"} onClick={() => setTab("orders")}>
-              My Orders ({orders.length})
+              {t("My Orders")} ({orders.length})
             </Button>
             {bagCount > 0 && (
               <Button variant="success" disabled={placing} onClick={handleCheckoutBag}>
                 <FiShoppingBag className="h-4 w-4" />
-                <span>{placing ? "Placing..." : `Order (${bagCount}) · $${bagTotal.toFixed(2)}`}</span>
+                <span>{placing ? t("Placing...") : `${t("Order")} (${bagCount}) · $${bagTotal.toFixed(2)}`}</span>
               </Button>
             )}
           </div>
@@ -116,7 +118,7 @@ export default function CustomerCatalogPage() {
           <div className="flex flex-wrap items-center gap-3">
             <Input
               type="search"
-              placeholder="Search products..."
+              placeholder={t("Search products...")}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="max-w-xs bg-white dark:bg-zinc-900"
@@ -131,7 +133,7 @@ export default function CustomerCatalogPage() {
                     : "border border-zinc-300 dark:border-zinc-700"
                 }`}
               >
-                All
+                {t("All")}
               </button>
               {categories.map((cat) => (
                 <button
@@ -151,9 +153,9 @@ export default function CustomerCatalogPage() {
           </div>
 
           {loading ? (
-            <p className="py-12 text-center text-sm text-zinc-500">Loading catalog...</p>
+            <p className="py-12 text-center text-sm text-zinc-500">{t("Loading catalog...")}</p>
           ) : products.length === 0 ? (
-            <p className="py-12 text-center text-sm text-zinc-500">No products found.</p>
+            <p className="py-12 text-center text-sm text-zinc-500">{t("No products found.")}</p>
           ) : (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {products.map((p) => (
@@ -177,7 +179,7 @@ export default function CustomerCatalogPage() {
                       onClick={() => setBag((prev) => ({ ...prev, [p.id]: (prev[p.id] ?? 0) + 1 }))}
                     >
                       <FiPlus className="h-3.5 w-3.5" />
-                      <span>{bag[p.id] ? `In Bag (${bag[p.id]})` : "Add"}</span>
+                      <span>{bag[p.id] ? `${t("In Bag")} (${bag[p.id]})` : t("Add")}</span>
                     </Button>
                   </div>
                 </Card>

@@ -47,7 +47,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-screen bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+    <div className="flex min-h-screen bg-(--background) text-zinc-900 dark:text-zinc-100">
       <Sidebar
         mobileOpen={mobileOpen}
         desktopOpen={desktopOpen}

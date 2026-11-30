@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
+import { usePreferences } from "@/components/PreferencesProvider";
 import { useToast } from "@/components/ToastProvider";
 import { PinOverrideModal } from "@/components/PinOverrideModal";
 import { HeldCartsDrawer } from "@/components/pos/HeldCartsDrawer";
@@ -41,6 +42,7 @@ interface CartLine {
 
 export default function PosTerminalPage() {
   const { user } = useAuth();
+  const { t } = usePreferences();
   const { showToast } = useToast();
   const outletId = user?.outlet_id ?? 1;
 
@@ -382,8 +384,8 @@ export default function PosTerminalPage() {
               }`}
             >
               {activeShift
-                ? `Shift #${activeShift.shift.id} Open · Expected $${activeShift.summary.expected_cash.toFixed(2)}`
-                : "Open Shift Required"}
+                ? `${t("Shift")} #${activeShift.shift.id} ${t("Open")} · ${t("Expected")} $${activeShift.summary.expected_cash.toFixed(2)}`
+                : t("Open Shift Required")}
             </button>
 
             <button
@@ -391,14 +393,14 @@ export default function PosTerminalPage() {
               onClick={() => setHeldDrawerOpen(true)}
               className="rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800"
             >
-              Held Carts ({heldCarts.length})
+              {t("Held Carts")} ({heldCarts.length})
             </button>
           </div>
 
           <form onSubmit={handleBarcodeSubmit} className="flex gap-2">
             <input
               type="text"
-              placeholder="Scan barcode or SKU..."
+              placeholder={t("Scan barcode or SKU...")}
               value={barcodeInput}
               onChange={(e) => setBarcodeInput(e.target.value)}
               className="w-48 rounded-xl border border-zinc-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-zinc-900 sm:w-56 dark:border-zinc-700 dark:bg-zinc-900"
@@ -407,7 +409,7 @@ export default function PosTerminalPage() {
               type="submit"
               className="rounded-xl bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
             >
-              Add
+              {t("Add")}
             </button>
           </form>
         </div>
@@ -416,7 +418,7 @@ export default function PosTerminalPage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <input
             type="search"
-            placeholder="Search products by name or SKU..."
+            placeholder={t("Search products by name or SKU...")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="flex-1 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-sm outline-none focus:border-zinc-900 dark:border-zinc-700 dark:bg-zinc-900"
@@ -431,7 +433,7 @@ export default function PosTerminalPage() {
                   : "border border-zinc-300 bg-white text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
               }`}
             >
-              All
+              {t("All")}
             </button>
             {categories.map((cat) => (
               <button
@@ -453,11 +455,11 @@ export default function PosTerminalPage() {
         {/* Product Grid */}
         {loadingCatalog ? (
           <div className="py-12 text-center text-sm text-zinc-500">
-            Loading catalog...
+            {t("Loading catalog...")}
           </div>
         ) : products.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-zinc-300 py-12 text-center text-sm text-zinc-500 dark:border-zinc-800">
-            No products found.
+            {t("No products found.")}
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
@@ -468,29 +470,33 @@ export default function PosTerminalPage() {
                   key={product.id}
                   type="button"
                   onClick={() => addProductToCart(product)}
-                  className="flex flex-col justify-between rounded-2xl border border-zinc-200 bg-white p-4 text-left transition hover:border-zinc-900 hover:shadow-sm dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-zinc-400"
+                  className="group flex flex-col justify-between rounded-2xl border border-zinc-200/80 bg-white p-4 text-left shadow-xs ring-1 ring-zinc-950/[0.03] transition hover:-translate-y-0.5 hover:border-emerald-500/60 hover:shadow-md active:scale-[0.99] dark:border-zinc-800/80 dark:bg-zinc-900 dark:ring-white/[0.04] dark:hover:border-emerald-500/60"
                 >
                   <div>
-                    <p className="text-xs text-zinc-500">
+                    <span className="inline-block rounded-md bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
                       {product.category ?? "General"}
-                    </p>
-                    <p className="mt-1 line-clamp-2 text-sm font-semibold">
+                    </span>
+                    <p className="mt-2 line-clamp-2 text-sm font-semibold text-zinc-900 group-hover:text-emerald-700 dark:text-zinc-100 dark:group-hover:text-emerald-400">
                       {product.name}
                     </p>
                     <p className="mt-0.5 font-mono text-[11px] text-zinc-400">
                       {product.sku}
                     </p>
                   </div>
-                  <div className="mt-4 flex items-center justify-between">
-                    <span className="font-mono text-base font-bold">
+                  <div className="mt-4 flex items-center justify-between border-t border-zinc-100 pt-2.5 dark:border-zinc-800/80">
+                    <span className="font-mono text-base font-bold text-zinc-900 dark:text-zinc-50">
                       ${Number(product.price).toFixed(2)}
                     </span>
                     <span
-                      className={`text-xs font-medium ${
-                        stock <= 0 ? "text-red-500" : "text-zinc-500"
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                        stock <= 0
+                          ? "bg-red-50 text-red-600 dark:bg-red-950/50 dark:text-red-400"
+                          : stock <= 10
+                            ? "bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
+                            : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
                       }`}
                     >
-                      {stock} in stock
+                      {stock} left
                     </span>
                   </div>
                 </button>
@@ -505,7 +511,7 @@ export default function PosTerminalPage() {
         <div className="flex flex-col gap-4">
           <div className="flex items-center justify-between border-b border-zinc-200 pb-3 dark:border-zinc-800">
             <h2 className="text-base font-semibold">
-              Current Order ({cart.reduce((s, c) => s + c.qty, 0)})
+              {t("Current Order")} ({cart.reduce((s, c) => s + c.qty, 0)})
             </h2>
             {cart.length > 0 && (
               <div className="flex gap-2">
@@ -514,14 +520,14 @@ export default function PosTerminalPage() {
                   onClick={handleHoldCart}
                   className="rounded-lg border border-zinc-300 px-2.5 py-1 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
                 >
-                  Hold
+                  {t("Hold")}
                 </button>
                 <button
                   type="button"
                   onClick={() => setCart([])}
                   className="rounded-lg px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
                 >
-                  Clear
+                  {t("Clear")}
                 </button>
               </div>
             )}
@@ -529,7 +535,7 @@ export default function PosTerminalPage() {
 
           {cart.length === 0 ? (
             <p className="py-12 text-center text-sm text-zinc-400">
-              Select products or scan a barcode to start an order.
+              {t("Select products or scan a barcode to start an order.")}
             </p>
           ) : (
             <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
@@ -734,7 +740,7 @@ export default function PosTerminalPage() {
 
           <div className="grid grid-cols-2 gap-3 text-xs">
             <div>
-              <label className="mb-1 block text-zinc-500">Tender</label>
+              <label className="mb-1 block text-zinc-500">{t("Tender")}</label>
               <select
                 value={tenderType}
                 onChange={(e) =>
@@ -744,13 +750,13 @@ export default function PosTerminalPage() {
                 }
                 className="w-full rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
               >
-                <option value="cash">Cash</option>
+                <option value="cash">{t("Cash")}</option>
                 <option value="khqr">KHQR</option>
                 <option value="aba_payway">ABA PayWay</option>
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-zinc-500">Currency</label>
+              <label className="mb-1 block text-zinc-500">{t("Currency")}</label>
               <select
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value as "USD" | "KHR")}
@@ -771,11 +777,11 @@ export default function PosTerminalPage() {
                   onChange={(e) => setSplitMode(e.target.checked)}
                   className="h-3.5 w-3.5 accent-emerald-600"
                 />
-                <span>Split Tender</span>
+                <span>{t("Split Tender")}</span>
               </label>
               {!splitMode && tenderType === "cash" && Number(cashTendered) > 0 && (
                 <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                  Change: ${Math.max(0, Number(cashTendered) - grandTotal).toFixed(2)}
+                  {t("Change")}: ${Math.max(0, Number(cashTendered) - grandTotal).toFixed(2)}
                 </span>
               )}
             </div>
@@ -837,11 +843,11 @@ export default function PosTerminalPage() {
 
           <div className="space-y-1 text-sm">
             <div className="flex justify-between text-zinc-500">
-              <span>Subtotal</span>
+              <span>{t("Subtotal")}</span>
               <span className="font-mono">${subtotal.toFixed(2)}</span>
             </div>
             <div className="flex justify-between text-lg font-bold">
-              <span>Grand Total</span>
+              <span>{t("Grand Total")}</span>
               <span className="font-mono">
                 ${grandTotal.toFixed(2)}
                 {currency === "KHR" && (
@@ -860,8 +866,8 @@ export default function PosTerminalPage() {
             className="w-full rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50"
           >
             {checkingOut
-              ? "Processing Sale..."
-              : `Charge $${grandTotal.toFixed(2)}`}
+              ? t("Processing Sale...")
+              : `${t("Charge")} $${grandTotal.toFixed(2)}`}
           </button>
         </div>
       </aside>

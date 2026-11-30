@@ -482,6 +482,8 @@ export interface SystemSettings {
   loyalty_redeem_rate: string;
   receipt_header: string;
   receipt_footer: string;
+  language?: "en" | "km";
+  background_color?: string;
 }
 
 export interface Expense {

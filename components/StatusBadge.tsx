@@ -18,10 +18,19 @@ export function StatusBadge({
       "bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-900",
   };
 
+  const dotStyles: Record<string, string> = {
+    neutral: "bg-zinc-400",
+    success: "bg-emerald-500",
+    warning: "bg-amber-500",
+    danger: "bg-red-500",
+    info: "bg-sky-500",
+  };
+
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${styles[tone]}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize ${styles[tone]}`}
     >
+      <span className={`h-1.5 w-1.5 rounded-full ${dotStyles[tone]}`} />
       {label}
     </span>
   );

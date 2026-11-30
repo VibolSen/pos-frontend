@@ -4,12 +4,14 @@ import { FormEvent, useState } from "react";
 import { FiSave } from "react-icons/fi";
 import { AdminShell } from "@/components/AdminShell";
 import { useAuth } from "@/components/AuthProvider";
+import { usePreferences } from "@/components/PreferencesProvider";
 import { useToast } from "@/components/ToastProvider";
 import { Button, Card, Input, PageHeader, StatusBadge } from "@/components/ui";
 import { updateMyProfile } from "@/lib/api";
 
 export default function ProfilePage() {
   const { user } = useAuth();
+  const { t } = usePreferences();
   const { showToast } = useToast();
 
   const [name, setName] = useState(user?.name ?? "");
@@ -27,10 +29,10 @@ export default function ProfilePage() {
         new_password: newPassword || undefined,
       });
       setNewPassword("");
-      showToast("Profile updated successfully.", "success");
+      showToast(t("Profile updated successfully."), "success");
     } catch (err) {
       showToast(
-        err instanceof Error ? err.message : "Failed to update profile.",
+        err instanceof Error ? err.message : t("Failed to update profile."),
         "error"
       );
     } finally {
@@ -74,7 +76,7 @@ export default function ProfilePage() {
             <div className="flex justify-end">
               <Button type="submit" disabled={saving}>
                 <FiSave className="h-4 w-4" />
-                <span>{saving ? "Saving..." : "Update Profile"}</span>
+                <span>{saving ? t("Saving...") : t("Update Profile")}</span>
               </Button>
             </div>
           </form>

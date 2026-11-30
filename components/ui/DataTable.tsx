@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FiArrowDown, FiArrowUp, FiChevronLeft, FiChevronRight, FiX } from "react-icons/fi";
 import { LuArrowUpDown } from "react-icons/lu";
+import { usePreferences } from "@/components/PreferencesProvider";
 
 export interface Column<T> {
   key: string;
@@ -39,6 +40,7 @@ export function DataTable<T>({
   paginated?: boolean;
   defaultPageSize?: number;
 }) {
+  const { t } = usePreferences();
   const [internalSortKey, setInternalSortKey] = useState<string | null>(null);
   const [internalSortDir, setInternalSortDir] = useState<"asc" | "desc">("asc");
   const [selectedKeys, setSelectedKeys] = useState<Set<string | number>>(new Set());
@@ -171,7 +173,7 @@ export function DataTable<T>({
             <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-emerald-600 px-2 text-xs font-semibold text-white">
               {selectedRows.length}
             </span>
-            <span>selected</span>
+            <span>{t("selected")}</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {bulkActions?.(selectedRows, clearSelection)}
@@ -181,15 +183,15 @@ export function DataTable<T>({
               className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition hover:bg-white/70 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white"
             >
               <FiX className="h-3.5 w-3.5" />
-              <span>Clear</span>
+              <span>{t("Clear")}</span>
             </button>
           </div>
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="overflow-x-auto rounded-2xl border border-zinc-200/80 bg-white shadow-xs ring-1 ring-zinc-950/[0.03] dark:border-zinc-800/80 dark:bg-zinc-900 dark:ring-white/[0.04]">
         <table className="w-full text-left text-sm">
-          <thead className="border-b border-zinc-200 text-xs text-zinc-500 uppercase dark:border-zinc-800">
+          <thead className="border-b border-zinc-200/80 bg-zinc-50/80 text-[11px] font-semibold tracking-wider text-zinc-500 uppercase dark:border-zinc-800/80 dark:bg-zinc-900/60 dark:text-zinc-400">
             <tr>
               {enableSelection && (
                 <th className="w-10 px-4 py-3">
@@ -220,7 +222,7 @@ export function DataTable<T>({
                         className={`inline-flex items-center gap-1 font-semibold uppercase transition hover:text-zinc-900 dark:hover:text-zinc-100 ${col.align === "right" ? "flex-row-reverse" : ""
                           }`}
                       >
-                        <span>{col.header}</span>
+                        <span>{t(col.header)}</span>
                         {isActive ? (
                           sortDir === "asc" ? (
                             <FiArrowUp className="h-3.5 w-3.5" />
@@ -232,7 +234,7 @@ export function DataTable<T>({
                         )}
                       </button>
                     ) : (
-                      col.header
+                      t(col.header)
                     )}
                   </th>
                 );
@@ -241,21 +243,22 @@ export function DataTable<T>({
           </thead>
           <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
             {loading ? (
-              <tr>
-                <td
-                  colSpan={totalColumns}
-                  className="px-4 py-8 text-center text-zinc-500"
-                >
-                  Loading...
-                </td>
-              </tr>
+              Array.from({ length: 5 }).map((_, rowIdx) => (
+                <tr key={`skeleton-${rowIdx}`} className="animate-pulse">
+                  {Array.from({ length: totalColumns }).map((__, colIdx) => (
+                    <td key={colIdx} className="px-4 py-3.5">
+                      <div className="h-4 w-full max-w-[140px] rounded-md bg-zinc-200/70 dark:bg-zinc-800" />
+                    </td>
+                  ))}
+                </tr>
+              ))
             ) : sortedData.length === 0 ? (
               <tr>
                 <td
                   colSpan={totalColumns}
                   className="px-4 py-8 text-center text-zinc-500"
                 >
-                  {emptyMessage}
+                  {t(emptyMessage)}
                 </td>
               </tr>
             ) : (
@@ -301,7 +304,7 @@ export function DataTable<T>({
       {paginated && !loading && sortedData.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 px-1 text-xs text-zinc-500 dark:text-zinc-400">
           <div>
-            Showing{" "}
+            {t("Showing")}{" "}
             <span className="font-semibold text-zinc-800 dark:text-zinc-200">
               {(safePage - 1) * pageSize + 1}
             </span>
@@ -309,7 +312,7 @@ export function DataTable<T>({
             <span className="font-semibold text-zinc-800 dark:text-zinc-200">
               {Math.min(safePage * pageSize, sortedData.length)}
             </span>{" "}
-            of{" "}
+            {t("of")}{" "}
             <span className="font-semibold text-zinc-800 dark:text-zinc-200">
               {sortedData.length}
             </span>
@@ -317,7 +320,7 @@ export function DataTable<T>({
 
           <div className="flex items-center gap-3">
             <label className="flex items-center gap-1.5">
-              <span>Rows:</span>
+              <span>{t("Rows:")}</span>
               <select
                 value={pageSize}
                 onChange={(e) => {
