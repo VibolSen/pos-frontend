@@ -21,6 +21,7 @@ interface AuthContextValue {
   loading: boolean;
   login: (email: string, password: string) => Promise<User>;
   logout: () => Promise<void>;
+  refreshUser: () => Promise<void>;
   hasRole: (roles: UserRole[]) => boolean;
 }
 
@@ -57,6 +58,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   }, []);
 
+  const refreshUser = useCallback(async () => {
+    const token = getStoredToken();
+    if (!token) return;
+    const res = await getMe(token);
+    setUser(res.user);
+  }, []);
+
   const hasRole = useCallback(
     (roles: UserRole[]) => {
       if (!user) return false;
@@ -67,7 +75,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, hasRole }}>
+    <AuthContext.Provider
+      value={{ user, loading, login, logout, refreshUser, hasRole }}
+    >
       {children}
     </AuthContext.Provider>
   );

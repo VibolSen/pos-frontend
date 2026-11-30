@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { FiSave } from "react-icons/fi";
 import { AdminShell } from "@/components/AdminShell";
 import { useAuth } from "@/components/AuthProvider";
@@ -10,14 +11,29 @@ import { Button, Card, Input, PageHeader, StatusBadge } from "@/components/ui";
 import { updateMyProfile } from "@/lib/api";
 
 export default function ProfilePage() {
-  const { user } = useAuth();
+  const { user, loading, refreshUser } = useAuth();
   const { t } = usePreferences();
   const { showToast } = useToast();
+  const router = useRouter();
 
-  const [name, setName] = useState(user?.name ?? "");
-  const [email, setEmail] = useState(user?.email ?? "");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!loading && !user) {
+      router.replace("/login");
+    }
+  }, [loading, user, router]);
+
+  useEffect(() => {
+    if (!user) return;
+    queueMicrotask(() => {
+      setName(user.name);
+      setEmail(user.email);
+    });
+  }, [user]);
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
@@ -28,6 +44,7 @@ export default function ProfilePage() {
         email,
         new_password: newPassword || undefined,
       });
+      await refreshUser();
       setNewPassword("");
       showToast(t("Profile updated successfully."), "success");
     } catch (err) {
@@ -38,6 +55,16 @@ export default function ProfilePage() {
     } finally {
       setSaving(false);
     }
+  }
+
+  if (loading || !user) {
+    return (
+      <AdminShell>
+        <div className="py-12 text-center text-sm text-zinc-500">
+          {t("Loading...")}
+        </div>
+      </AdminShell>
+    );
   }
 
   return (
