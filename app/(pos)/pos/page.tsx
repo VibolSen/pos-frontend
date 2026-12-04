@@ -10,6 +10,7 @@ import { ReceiptModal } from "@/components/pos/ReceiptModal";
 import { ShiftModal } from "@/components/pos/ShiftModal";
 import {
   discardHeldCart,
+  evaluatePromotions,
   getActiveShift,
   getCategories,
   getHeldCarts,
@@ -29,6 +30,7 @@ import type {
   Customer,
   HeldCart,
   Product,
+  PromoEvaluation,
   SystemSettings,
 } from "@/lib/types";
 
@@ -78,6 +80,7 @@ export default function PosTerminalPage() {
   const [promoCode, setPromoCode] = useState("");
   const [promoDiscount, setPromoDiscount] = useState(0);
   const [appliedPromoCode, setAppliedPromoCode] = useState<string | null>(null);
+  const [promoEval, setPromoEval] = useState<PromoEvaluation | null>(null);
   const [cashTendered, setCashTendered] = useState("");
   const [splitMode, setSplitMode] = useState(false);
   const [splitCash, setSplitCash] = useState("");
@@ -199,9 +202,36 @@ export default function PosTerminalPage() {
     () => cart.reduce((sum, item) => sum + item.price * item.qty, 0),
     [cart]
   );
+
+  useEffect(() => {
+    if (cart.length === 0) {
+      queueMicrotask(() => setPromoEval(null));
+      return;
+    }
+    let cancelled = false;
+    evaluatePromotions({
+      items: cart.map((c) => ({ product_id: c.product_id, quantity: c.qty })),
+      subtotal,
+      code: appliedPromoCode,
+    })
+      .then((res) => {
+        if (!cancelled) {
+          setPromoEval(res.data);
+          setPromoDiscount(res.data.discount_amount);
+        }
+      })
+      .catch(() => {
+        // ignore background promo evaluation errors
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cart, subtotal, appliedPromoCode]);
+
   const discountTotal = Math.max(0, Number(discountInput) || 0);
+  const effectivePromoDiscount = promoEval?.discount_amount ?? promoDiscount;
   const taxTotal = Math.max(0, Number(taxInput) || 0);
-  const grandTotal = Math.max(0, subtotal - discountTotal + taxTotal);
+  const grandTotal = Math.max(0, subtotal - discountTotal - effectivePromoDiscount + taxTotal);
 
   async function handleHoldCart() {
     if (cart.length === 0) return;
@@ -267,7 +297,11 @@ export default function PosTerminalPage() {
   async function handleApplyPromo() {
     if (!promoCode.trim() || cart.length === 0) return;
     try {
-      const res = await validatePromoCode(promoCode.trim(), subtotal);
+      const res = await validatePromoCode(
+        promoCode.trim(),
+        subtotal,
+        cart.map((c) => ({ product_id: c.product_id, quantity: c.qty }))
+      );
       setPromoDiscount(res.data.discount_amount);
       setAppliedPromoCode(res.data.promotion.code);
       showToast(
@@ -333,7 +367,7 @@ export default function PosTerminalPage() {
         tender_type: tenderType,
         payments: splitPayments,
         currency,
-        discount_total: discountTotal + promoDiscount,
+        discount_total: discountTotal + effectivePromoDiscount,
         tax_total: taxTotal,
         customer_id: selectedCustomerId ? Number(selectedCustomerId) : undefined,
         redeem_points: ptsToRedeem > 0 ? ptsToRedeem : undefined,
@@ -842,6 +876,28 @@ export default function PosTerminalPage() {
           </div>
 
           <div className="space-y-1 text-sm">
+            {promoEval && promoEval.applied_promotions.length > 0 && (
+              <div className="mb-2 space-y-1 rounded-xl border border-emerald-200 bg-emerald-50/70 p-2.5 text-xs text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200">
+                <p className="font-semibold">{t("Auto-Applied Promos")}:</p>
+                {promoEval.applied_promotions.map((ap) => (
+                  <div key={ap.id} className="flex justify-between">
+                    <span>
+                      {ap.name}
+                      {ap.event_name ? ` (${ap.event_name})` : ""}
+                    </span>
+                    <span className="font-mono">-${ap.discount_amount.toFixed(2)}</span>
+                  </div>
+                ))}
+                {promoEval.free_items.map((fi) => (
+                  <div key={`${fi.promotion_id}-${fi.product_id}`} className="flex justify-between font-semibold text-emerald-700 dark:text-emerald-300">
+                    <span>
+                      {t("Free Reward")}: {fi.quantity}× {fi.product_name}
+                    </span>
+                    <span>{fi.in_cart >= fi.quantity ? "✓" : `(+${fi.quantity - fi.in_cart})`}</span>
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="flex justify-between text-zinc-500">
               <span>{t("Subtotal")}</span>
               <span className="font-mono">${subtotal.toFixed(2)}</span>

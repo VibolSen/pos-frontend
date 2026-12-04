@@ -463,17 +463,49 @@ export interface FinancialReport {
   by_cashier: Array<{ cashier_name: string; orders_count: number; net_sales: string | number }>;
 }
 
+export type PromotionType = "percentage" | "fixed" | "bogo";
+export type PromotionScope = "cart" | "product" | "category";
+
 export interface Promotion {
   id: number;
   name: string;
-  code: string;
-  type: "percentage" | "fixed";
+  code: string | null;
+  type: PromotionType;
+  scope?: PromotionScope;
+  target_ids?: number[];
+  buy_qty?: number | null;
+  get_qty?: number | null;
+  reward_product_id?: number | null;
   value: string | number;
   min_spend: string | number;
   is_active: boolean | number;
+  auto_apply?: boolean | number;
+  event_name?: string | null;
   starts_at: string | null;
   ends_at: string | null;
   created_at?: string;
+}
+
+export interface PromoEvaluation {
+  discount_amount: number;
+  applied_promotions: Array<{
+    id: number;
+    name: string;
+    code: string | null;
+    event_name?: string | null;
+    type: PromotionType;
+    scope: PromotionScope;
+    auto_apply: boolean;
+    discount_amount: number;
+  }>;
+  free_items: Array<{
+    promotion_id: number;
+    promotion_name: string;
+    product_id: number;
+    product_name: string;
+    quantity: number;
+    in_cart: number;
+  }>;
 }
 
 export interface SystemSettings {

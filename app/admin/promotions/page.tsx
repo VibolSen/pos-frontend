@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { FiDownload, FiEdit2, FiPlus, FiTrash2 } from "react-icons/fi";
+import { usePreferences } from "@/components/PreferencesProvider";
 import { useToast } from "@/components/ToastProvider";
 import {
   Button,
@@ -9,6 +10,7 @@ import {
   ImportExportBar,
   Input,
   Modal,
+  MultiSelect,
   PageHeader,
   Select,
   StatusBadge,
@@ -18,15 +20,20 @@ import {
 import {
   createPromotion,
   deletePromotion,
+  getCategories,
+  getProducts,
   getPromotions,
   updatePromotion,
 } from "@/lib/api";
 import { exportToExcel } from "@/lib/spreadsheet";
-import type { Promotion } from "@/lib/types";
+import type { Category, Product, Promotion, PromotionScope, PromotionType } from "@/lib/types";
 
 export default function AdminPromotionsPage() {
+  const { t } = usePreferences();
   const { showToast } = useToast();
   const [promotions, setPromotions] = useState<Promotion[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [sortKey, setSortKey] = useState<string | null>(null);
@@ -37,9 +44,17 @@ export default function AdminPromotionsPage() {
   const [editing, setEditing] = useState<Promotion | null>(null);
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
-  const [type, setType] = useState<"percentage" | "fixed">("percentage");
+  const [type, setType] = useState<PromotionType>("percentage");
+  const [scope, setScope] = useState<PromotionScope>("cart");
+  const [targetIds, setTargetIds] = useState<string[]>([]);
+  const [buyQty, setBuyQty] = useState("1");
+  const [getQty, setGetQty] = useState("1");
+  const [rewardProductId, setRewardProductId] = useState("");
   const [value, setValue] = useState("10");
   const [minSpend, setMinSpend] = useState("0");
+  const [isActive, setIsActive] = useState(true);
+  const [autoApply, setAutoApply] = useState(false);
+  const [eventName, setEventName] = useState("");
   const [startsAt, setStartsAt] = useState("");
   const [endsAt, setEndsAt] = useState("");
   const [saving, setSaving] = useState(false);
@@ -47,8 +62,14 @@ export default function AdminPromotionsPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await getPromotions(search || undefined);
+      const [res, prodRes, catRes] = await Promise.all([
+        getPromotions(search || undefined),
+        getProducts().catch(() => ({ data: [] as Product[] })),
+        getCategories().catch(() => ({ data: [] as Category[] })),
+      ]);
       setPromotions(res.data);
+      setProducts(prodRes.data);
+      setCategories(catRes.data);
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : "Failed to load promotions.",
@@ -60,8 +81,8 @@ export default function AdminPromotionsPage() {
   }, [search, showToast]);
 
   useEffect(() => {
-    const t = setTimeout(loadData, 150);
-    return () => clearTimeout(t);
+    const tmr = setTimeout(loadData, 150);
+    return () => clearTimeout(tmr);
   }, [loadData]);
 
   function openCreate() {
@@ -69,8 +90,16 @@ export default function AdminPromotionsPage() {
     setName("");
     setCode("");
     setType("percentage");
+    setScope("cart");
+    setTargetIds([]);
+    setBuyQty("1");
+    setGetQty("1");
+    setRewardProductId("");
     setValue("10");
     setMinSpend("0");
+    setIsActive(true);
+    setAutoApply(false);
+    setEventName("");
     setStartsAt("");
     setEndsAt("");
     setModalOpen(true);
@@ -79,10 +108,18 @@ export default function AdminPromotionsPage() {
   function openEdit(p: Promotion) {
     setEditing(p);
     setName(p.name);
-    setCode(p.code);
+    setCode(p.code ?? "");
     setType(p.type);
+    setScope(p.scope ?? "cart");
+    setTargetIds((p.target_ids ?? []).map(String));
+    setBuyQty(String(p.buy_qty ?? 1));
+    setGetQty(String(p.get_qty ?? 1));
+    setRewardProductId(p.reward_product_id ? String(p.reward_product_id) : "");
     setValue(String(p.value));
     setMinSpend(String(p.min_spend ?? 0));
+    setIsActive(Boolean(p.is_active));
+    setAutoApply(Boolean(p.auto_apply));
+    setEventName(p.event_name ?? "");
     setStartsAt(p.starts_at ?? "");
     setEndsAt(p.ends_at ?? "");
     setModalOpen(true);
@@ -94,10 +131,18 @@ export default function AdminPromotionsPage() {
     try {
       const payload = {
         name,
-        code,
+        code: autoApply ? (code.trim() || null) : code.trim(),
         type,
-        value: Number(value) || 0,
+        scope,
+        target_ids: scope === "cart" ? [] : targetIds.map(Number),
+        buy_qty: type === "bogo" ? Math.max(1, Number(buyQty) || 1) : null,
+        get_qty: type === "bogo" ? Math.max(1, Number(getQty) || 1) : null,
+        reward_product_id: type === "bogo" && rewardProductId ? Number(rewardProductId) : null,
+        value: Number(value) || (type === "bogo" ? 100 : 0),
         min_spend: Number(minSpend) || 0,
+        is_active: isActive,
+        auto_apply: autoApply,
+        event_name: eventName.trim() || null,
         starts_at: startsAt || null,
         ends_at: endsAt || null,
       };
@@ -127,8 +172,43 @@ export default function AdminPromotionsPage() {
     : promotions;
 
   const columns: Column<Promotion>[] = [
-    { key: "name", header: "Name", sortValue: (p) => p.name, render: (p) => <span className="font-medium">{p.name}</span> },
-    { key: "code", header: "Code", sortValue: (p) => p.code, render: (p) => <span className="font-mono text-xs font-semibold">{p.code}</span> },
+    {
+      key: "name",
+      header: "Name",
+      sortValue: (p) => p.name,
+      render: (p) => (
+        <div>
+          <span className="font-medium">{p.name}</span>
+          {p.event_name && (
+            <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">
+              {p.event_name}
+            </span>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: "code",
+      header: "Code",
+      sortValue: (p) => p.code ?? "",
+      render: (p) =>
+        p.auto_apply ? (
+          <StatusBadge label="Auto" tone="info" />
+        ) : (
+          <span className="font-mono text-xs font-semibold">{p.code ?? "—"}</span>
+        ),
+    },
+    {
+      key: "scope",
+      header: "Scope",
+      sortValue: (p) => p.scope ?? "cart",
+      render: (p) => (
+        <span className="text-xs capitalize text-zinc-600 dark:text-zinc-400">
+          {p.scope ?? "cart"}
+          {p.target_ids && p.target_ids.length > 0 ? ` (${p.target_ids.length})` : ""}
+        </span>
+      ),
+    },
     {
       key: "discount",
       header: "Discount",
@@ -136,7 +216,11 @@ export default function AdminPromotionsPage() {
       sortValue: (p) => Number(p.value),
       render: (p) => (
         <span className="font-mono font-semibold">
-          {p.type === "percentage" ? `${Number(p.value)}%` : `$${Number(p.value).toFixed(2)}`}
+          {p.type === "bogo"
+            ? `Buy ${p.buy_qty ?? 1} Get ${p.get_qty ?? 1} (${Number(p.value)}% off)`
+            : p.type === "percentage"
+              ? `${Number(p.value)}%`
+              : `$${Number(p.value).toFixed(2)}`}
         </span>
       ),
     },
@@ -289,20 +373,112 @@ export default function AdminPromotionsPage() {
         )}
       />
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? "Edit Promotion" : "Add Promotion"}>
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? "Edit Promotion" : "Add Promotion"} maxWidthClass="max-w-xl">
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Input label="Name" required value={name} onChange={(e) => setName(e.target.value)} />
-            <Input label="Promo Code" required placeholder="WELCOME10" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} />
+            <Input label="Event Name" placeholder="Happy Hour / New Year" value={eventName} onChange={(e) => setEventName(e.target.value)} />
           </div>
-          <div className="grid grid-cols-3 gap-3">
-            <Select label="Type" value={type} onChange={(e) => setType(e.target.value as "percentage" | "fixed")}>
+
+          <div className="flex flex-wrap items-center gap-6 rounded-xl border border-zinc-200 px-3.5 py-2.5 text-xs dark:border-zinc-800">
+            <label className="flex cursor-pointer items-center gap-2 font-medium">
+              <input
+                type="checkbox"
+                checked={autoApply}
+                onChange={(e) => setAutoApply(e.target.checked)}
+                className="h-4 w-4 accent-emerald-600"
+              />
+              <span>{t("Auto-Apply (Event / No Code Needed)")}</span>
+            </label>
+            <label className="flex cursor-pointer items-center gap-2 font-medium">
+              <input
+                type="checkbox"
+                checked={isActive}
+                onChange={(e) => setIsActive(e.target.checked)}
+                className="h-4 w-4 accent-emerald-600"
+              />
+              <span>{t("Active")}</span>
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {!autoApply && (
+              <Input label="Promo Code" required placeholder="WELCOME10" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} />
+            )}
+            <Select
+              label="Type"
+              value={type}
+              onChange={(e) => {
+                const nextType = e.target.value as PromotionType;
+                setType(nextType);
+                if (nextType === "bogo") setValue("100");
+              }}
+            >
               <option value="percentage">Percentage (%)</option>
               <option value="fixed">Fixed ($)</option>
+              <option value="bogo">{t("Buy X Get Y (BOGO / Free Item)")}</option>
             </Select>
-            <Input label="Value" type="number" step="0.01" min="0.01" required value={value} onChange={(e) => setValue(e.target.value)} />
-            <Input label="Min Spend ($)" type="number" step="0.01" min="0" value={minSpend} onChange={(e) => setMinSpend(e.target.value)} />
+            <Select
+              label="Applies To"
+              value={scope}
+              onChange={(e) => {
+                setScope(e.target.value as PromotionScope);
+                setTargetIds([]);
+              }}
+            >
+              <option value="cart">{t("Entire Cart")}</option>
+              <option value="product">{t("Specific Products")}</option>
+              <option value="category">{t("Specific Categories")}</option>
+            </Select>
           </div>
+
+          {scope === "product" && (
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                {t("Specific Products")}
+              </label>
+              <MultiSelect
+                options={products.map((p) => ({ value: String(p.id), label: `${p.name} (${p.sku})` }))}
+                value={targetIds}
+                onChange={setTargetIds}
+                placeholder={t("Specific Products")}
+              />
+            </div>
+          )}
+
+          {scope === "category" && (
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                {t("Specific Categories")}
+              </label>
+              <MultiSelect
+                options={categories.map((c) => ({ value: String(c.id), label: c.name }))}
+                value={targetIds}
+                onChange={setTargetIds}
+                placeholder={t("Specific Categories")}
+              />
+            </div>
+          )}
+
+          {type === "bogo" ? (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Input label="Buy Qty" type="number" min="1" required value={buyQty} onChange={(e) => setBuyQty(e.target.value)} />
+              <Input label="Get Qty" type="number" min="1" required value={getQty} onChange={(e) => setGetQty(e.target.value)} />
+              <Input label="Reward Discount (%)" type="number" min="1" max="100" required value={value} onChange={(e) => setValue(e.target.value)} />
+              <Select label="Reward Product (blank = same item)" value={rewardProductId} onChange={(e) => setRewardProductId(e.target.value)}>
+                <option value="">Same Item</option>
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </Select>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              <Input label="Value" type="number" step="0.01" min="0.01" required value={value} onChange={(e) => setValue(e.target.value)} />
+              <Input label="Min Spend ($)" type="number" step="0.01" min="0" value={minSpend} onChange={(e) => setMinSpend(e.target.value)} />
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-3">
             <Input label="Starts At" type="date" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
             <Input label="Ends At" type="date" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />

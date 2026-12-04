@@ -958,11 +958,18 @@ export async function getPromotions(q?: string) {
 
 export async function createPromotion(payload: {
   name: string;
-  code: string;
-  type: "percentage" | "fixed";
+  code?: string | null;
+  type: "percentage" | "fixed" | "bogo";
+  scope?: "cart" | "product" | "category";
+  target_ids?: number[];
+  buy_qty?: number | null;
+  get_qty?: number | null;
+  reward_product_id?: number | null;
   value: number;
   min_spend?: number;
   is_active?: boolean;
+  auto_apply?: boolean;
+  event_name?: string | null;
   starts_at?: string | null;
   ends_at?: string | null;
 }) {
@@ -976,11 +983,18 @@ export async function updatePromotion(
   id: number,
   payload: Partial<{
     name: string;
-    code: string;
-    type: "percentage" | "fixed";
+    code: string | null;
+    type: "percentage" | "fixed" | "bogo";
+    scope: "cart" | "product" | "category";
+    target_ids: number[];
+    buy_qty: number | null;
+    get_qty: number | null;
+    reward_product_id: number | null;
     value: number;
     min_spend: number;
     is_active: boolean;
+    auto_apply: boolean;
+    event_name: string | null;
     starts_at: string | null;
     ends_at: string | null;
   }>
@@ -997,13 +1011,31 @@ export async function deletePromotion(id: number) {
   });
 }
 
-export async function validatePromoCode(code: string, subtotal: number) {
+export async function validatePromoCode(
+  code: string,
+  subtotal: number,
+  items?: Array<{ product_id: number; quantity: number }>
+) {
   return apiFetch<{
     status: string;
     data: { promotion: Promotion; discount_amount: number };
   }>("/promotions/validate", {
     method: "POST",
-    body: JSON.stringify({ code, subtotal }),
+    body: JSON.stringify({ code, subtotal, items }),
+  });
+}
+
+export async function evaluatePromotions(payload: {
+  items: Array<{ product_id: number; quantity: number }>;
+  subtotal?: number;
+  code?: string | null;
+}) {
+  return apiFetch<{
+    status: string;
+    data: import("./types").PromoEvaluation;
+  }>("/promotions/evaluate", {
+    method: "POST",
+    body: JSON.stringify(payload),
   });
 }
 

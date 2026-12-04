@@ -443,6 +443,22 @@ const KM_TRANSLATIONS: Record<string, string> = {
   "Role permissions updated.": "បានធ្វើបច្ចុប្បន្នភាពសិទ្ធិតួនាទី។",
   "Failed to update permissions.": "មិនអាចធ្វើបច្ចុប្បន្នភាពសិទ្ធិបានទេ។",
   "Full access (locked)": "សិទ្ធិពេញលេញ (បានចាក់សោ)",
+
+  // Real-World Promotions
+  "Applies To": "អនុវត្តលើ",
+  "Entire Cart": "កន្ត្រកទាំងមូល",
+  "Specific Products": "ផលិតផលជាក់លាក់",
+  "Specific Categories": "ប្រភេទទំនិញជាក់លាក់",
+  "Buy X Get Y (BOGO / Free Item)": "ទិញ X ថែម Y (BOGO / ទំនិញឥតគិតថ្លៃ)",
+  "Buy Qty": "ចំនួនទិញ",
+  "Get Qty": "ចំនួនថែម",
+  "Reward Product (blank = same item)": "ផលិតផលថែម (ទុកទទេ = ទំនិញដូចគ្នា)",
+  "Reward Discount (%)": "ការបញ្ចុះតម្លៃថែម (%)",
+  "Auto-Apply (Event / No Code Needed)": "អនុវត្តស្វ័យប្រវត្តិ (ព្រឹត្តិការណ៍ / មិនបាច់កូដ)",
+  "Event Name": "ឈ្មោះព្រឹត្តិការណ៍",
+  "Scope": "វិសាលភាព",
+  "Free Reward": "ទំនិញថែមឥតគិតថ្លៃ",
+  "Auto-Applied Promos": "ប្រូម៉ូសិនអនុវត្តស្វ័យប្រវត្តិ",
 };
 
 export function translate(lang: AppLanguage, text: string): string {
