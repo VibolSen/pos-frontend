@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "./AuthProvider";
+import { usePreferences } from "./PreferencesProvider";
 import { Footer } from "./nav/footer";
 import { Header } from "./nav/header";
 import type { UserRole } from "@/lib/types";
@@ -49,6 +50,7 @@ export function RoleLayoutFrame({
   children: React.ReactNode;
 }) {
   const { user, loading, hasRole } = useAuth();
+  const { t } = usePreferences();
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -89,7 +91,7 @@ export function RoleLayoutFrame({
   if (loading || !user || !hasRole(allowedRoles)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-(--background) text-sm text-zinc-500">
-        Loading workspace...
+        {t("Loading workspace...")}
       </div>
     );
   }

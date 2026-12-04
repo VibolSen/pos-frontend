@@ -1,5 +1,6 @@
 "use client";
 
+import { usePreferences } from "@/components/PreferencesProvider";
 import type { HeldCart } from "@/lib/types";
 import { Modal } from "../Modal";
 
@@ -16,6 +17,8 @@ export function HeldCartsDrawer({
   onResume: (id: string) => void;
   onDiscard: (id: string) => void;
 }) {
+  const { t } = usePreferences();
+
   return (
     <Modal
       open={open}
@@ -26,7 +29,7 @@ export function HeldCartsDrawer({
     >
       {carts.length === 0 ? (
         <p className="py-6 text-center text-sm text-zinc-500">
-          No held carts for this outlet.
+          {t("No held carts for this outlet.")}
         </p>
       ) : (
         <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
@@ -38,12 +41,12 @@ export function HeldCartsDrawer({
               <div>
                 <p className="font-mono text-sm font-semibold">{cart.id}</p>
                 <p className="text-xs text-zinc-500">
-                  {cart.customer_name} · {cart.total_items} items · Held by{" "}
+                  {cart.customer_name} · {cart.total_items} {t("items")} · {t("Held by")}{" "}
                   {cart.user_name}
                 </p>
                 {cart.note && (
                   <p className="mt-0.5 text-xs italic text-zinc-500">
-                    Note: {cart.note}
+                    {t("Note")}: {cart.note}
                   </p>
                 )}
               </div>
@@ -51,16 +54,16 @@ export function HeldCartsDrawer({
                 <button
                   type="button"
                   onClick={() => onResume(cart.id)}
-                  className="rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
+                  className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
                 >
-                  Resume
+                  {t("Resume")}
                 </button>
                 <button
                   type="button"
                   onClick={() => onDiscard(cart.id)}
                   className="rounded-lg border border-red-300 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/40"
                 >
-                  Discard
+                  {t("Discard")}
                 </button>
               </div>
             </li>

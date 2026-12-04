@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
+import { usePreferences } from "@/components/PreferencesProvider";
 import { StatusBadge } from "@/components/StatusBadge";
 import { useToast } from "@/components/ToastProvider";
 import {
@@ -18,6 +19,7 @@ import { formatMoney } from "./admin_dashboard";
 
 export function AccountantDashboardView() {
   const { user } = useAuth();
+  const { t } = usePreferences();
   const { showToast } = useToast();
   const outletId = user?.outlet_id ?? 1;
 
@@ -59,31 +61,31 @@ export function AccountantDashboardView() {
   if (loading) {
     return (
       <div className="py-12 text-center text-sm text-zinc-500">
-        Loading financial overview...
+        {t("Loading financial overview...")}
       </div>
     );
   }
 
   const m = summary?.metrics;
   const financeCards = [
-    { label: "Total Sales", value: formatMoney(m?.total_sales), change: m?.total_sales_change },
-    { label: "Net Profit", value: formatMoney(m?.profit), change: m?.profit_change },
-    { label: "Total Expenses", value: formatMoney(m?.total_expenses), change: m?.total_expenses_change },
-    { label: "Invoice Due", value: formatMoney(m?.invoice_due), change: m?.invoice_due_change },
-    { label: "Sales Returns", value: formatMoney(m?.total_sales_return), change: m?.total_sales_return_change },
-    { label: "Total Purchases", value: formatMoney(m?.total_purchase), change: m?.total_purchase_change },
-    { label: "Purchase Returns", value: formatMoney(m?.total_purchase_return), change: m?.total_purchase_return_change },
-    { label: "Payment Returns", value: formatMoney(m?.total_payment_returns), change: m?.total_payment_returns_change },
+    { label: t("Total Sales"), value: formatMoney(m?.total_sales), change: m?.total_sales_change },
+    { label: t("Net Profit"), value: formatMoney(m?.profit), change: m?.profit_change },
+    { label: t("Total Expenses"), value: formatMoney(m?.total_expenses), change: m?.total_expenses_change },
+    { label: t("Invoice Due"), value: formatMoney(m?.invoice_due), change: m?.invoice_due_change },
+    { label: t("Sales Returns"), value: formatMoney(m?.total_sales_return), change: m?.total_sales_return_change },
+    { label: t("Total Purchases"), value: formatMoney(m?.total_purchase), change: m?.total_purchase_change },
+    { label: t("Purchase Returns"), value: formatMoney(m?.total_purchase_return), change: m?.total_purchase_return_change },
+    { label: t("Payment Returns"), value: formatMoney(m?.total_payment_returns), change: m?.total_payment_returns_change },
   ];
 
   return (
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">
-          Financial Dashboard
+          {t("Financial Dashboard")}
         </h1>
         <p className="text-sm text-zinc-500">
-          Revenue, expenses, returns, and invoice reconciliation
+          {t("Revenue, expenses, returns, and invoice reconciliation")}
         </p>
       </div>
 
@@ -102,7 +104,7 @@ export function AccountantDashboardView() {
 
       <div className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
         <h2 className="mb-4 text-base font-semibold">
-          Monthly Revenue vs Expense
+          {t("Monthly Revenue vs Expense")}
         </h2>
         <div className="grid grid-cols-12 gap-2 text-center text-xs">
           {charts?.sales_statics.map((row) => (
@@ -121,15 +123,15 @@ export function AccountantDashboardView() {
       </div>
 
       <div className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
-        <h2 className="mb-4 text-base font-semibold">Recent Sales Ledger</h2>
+        <h2 className="mb-4 text-base font-semibold">{t("Recent Sales Ledger")}</h2>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-zinc-200 text-xs text-zinc-500 uppercase dark:border-zinc-800">
               <tr>
-                <th className="py-2 pr-4">Receipt</th>
-                <th className="py-2 pr-4">Customer / Staff</th>
-                <th className="py-2 pr-4">Status</th>
-                <th className="py-2 text-right">Amount</th>
+                <th className="py-2 pr-4">{t("Receipt")}</th>
+                <th className="py-2 pr-4">{t("Customer / Staff")}</th>
+                <th className="py-2 pr-4">{t("Status")}</th>
+                <th className="py-2 text-right">{t("Amount")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">

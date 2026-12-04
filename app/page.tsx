@@ -3,10 +3,12 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
+import { usePreferences } from "@/components/PreferencesProvider";
 import { getDefaultRouteForRole } from "@/components/RoleLayoutFrame";
 
 export default function HomePage() {
   const { user, loading } = useAuth();
+  const { t } = usePreferences();
   const router = useRouter();
 
   useEffect(() => {
@@ -20,7 +22,7 @@ export default function HomePage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-(--background) text-sm text-zinc-500">
-      Loading workspace...
+      {t("Loading workspace...")}
     </div>
   );
 }

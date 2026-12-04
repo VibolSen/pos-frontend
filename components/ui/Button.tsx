@@ -1,6 +1,7 @@
 "use client";
 
 import { motion, type HTMLMotionProps } from "framer-motion";
+import { usePreferences } from "@/components/PreferencesProvider";
 
 type ButtonVariant = "primary" | "secondary" | "danger" | "success" | "ghost";
 type ButtonSize = "sm" | "md" | "lg";
@@ -28,17 +29,26 @@ export function Button({
   size = "md",
   className = "",
   type = "button",
+  title,
+  children,
   ...props
 }: HTMLMotionProps<"button"> & {
   variant?: ButtonVariant;
   size?: ButtonSize;
 }) {
+  const { t } = usePreferences();
+  const translatedChildren =
+    typeof children === "string" ? t(children) : children;
+
   return (
     <motion.button
       type={type}
+      title={typeof title === "string" ? t(title) : title}
       whileTap={{ scale: 0.96 }}
       className={`inline-flex items-center justify-center gap-1.5 font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
       {...props}
-    />
+    >
+      {translatedChildren}
+    </motion.button>
   );
 }

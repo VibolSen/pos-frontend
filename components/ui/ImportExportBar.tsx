@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { FiDownload, FiFileText, FiUpload } from "react-icons/fi";
+import { usePreferences } from "@/components/PreferencesProvider";
 import { useToast } from "@/components/ToastProvider";
 import { importRows } from "@/lib/api";
 import {
@@ -36,6 +37,7 @@ export function ImportExportBar({
   templateSample?: Record<string, unknown>;
   onImported?: () => void;
 }) {
+  const { t } = usePreferences();
   const { showToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [importOpen, setImportOpen] = useState(false);
@@ -131,11 +133,11 @@ export function ImportExportBar({
             variant="secondary"
             size="sm"
             onClick={() => setImportOpen(true)}
-            title="Import from Excel or Google Sheets CSV"
-            aria-label="Import Data"
+            title={t("Import from Excel or Google Sheets CSV")}
+            aria-label={t("Import Data")}
           >
             <FiUpload className="h-3.5 w-3.5" />
-            <span>Import</span>
+            <span>{t("Import")}</span>
           </Button>
         )}
       </div>
@@ -151,7 +153,7 @@ export function ImportExportBar({
           <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-950">
               <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                1. Download Import Template:
+                1. {t("Download Import Template:")}
               </span>
               <div className="flex gap-2">
                 <Button
@@ -189,7 +191,7 @@ export function ImportExportBar({
 
             <div className="flex flex-col gap-2">
               <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                2. Upload Filled File (.xlsx, .xls, .csv):
+                2. {t("Upload Filled File (.xlsx, .xls, .csv):")}
               </span>
               <input
                 ref={fileInputRef}
@@ -234,15 +236,15 @@ export function ImportExportBar({
 
             <div className="flex justify-end gap-2">
               <Button variant="secondary" onClick={() => setImportOpen(false)}>
-                Cancel
+                {t("Cancel")}
               </Button>
               <Button
                 disabled={parsedRows.length === 0 || submitting}
                 onClick={handleConfirmImport}
               >
                 {submitting
-                  ? "Importing..."
-                  : `Import ${parsedRows.length} Rows`}
+                  ? t("Importing...")
+                  : `${t("Import")} ${parsedRows.length} ${t("Rows")}`}
               </Button>
             </div>
           </div>

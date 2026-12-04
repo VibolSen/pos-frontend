@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import { usePreferences } from "@/components/PreferencesProvider";
 import { closeShift, openShift, recordCashMovement } from "@/lib/api";
 import type { ActiveShiftData } from "@/lib/types";
 import { Modal } from "../Modal";
@@ -19,6 +20,7 @@ export function ShiftModal({
   outletId: number;
   onUpdated: () => void;
 }) {
+  const { t } = usePreferences();
   const { showToast } = useToast();
   const [openingFloat, setOpeningFloat] = useState("100");
   const [movementType, setMovementType] = useState<"in" | "out">("in");
@@ -116,7 +118,7 @@ export function ShiftModal({
       {!activeShift ? (
         <form onSubmit={handleOpenShift} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium">Opening Float (USD)</label>
+            <label className="text-sm font-medium">{t("Opening Float (USD)")}</label>
             <input
               type="number"
               step="0.01"
@@ -124,7 +126,7 @@ export function ShiftModal({
               required
               value={openingFloat}
               onChange={(e) => setOpeningFloat(e.target.value)}
-              className="rounded-xl border border-zinc-300 bg-transparent px-3.5 py-2 text-sm outline-none focus:border-zinc-900 dark:border-zinc-700"
+              className="rounded-xl border border-zinc-300 bg-transparent px-3.5 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700"
             />
           </div>
           <div className="flex justify-end gap-2">
@@ -133,14 +135,14 @@ export function ShiftModal({
               onClick={onClose}
               className="rounded-xl border border-zinc-300 px-4 py-2 text-sm font-medium dark:border-zinc-700"
             >
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+              className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
             >
-              {submitting ? "Opening..." : "Open Shift"}
+              {submitting ? t("Opening...") : t("Open Shift")}
             </button>
           </div>
         </form>
@@ -148,19 +150,19 @@ export function ShiftModal({
         <div className="flex flex-col gap-6">
           <div className="grid grid-cols-2 gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-sm sm:grid-cols-3 dark:border-zinc-800 dark:bg-zinc-950">
             <div>
-              <p className="text-xs text-zinc-500">Opening Float</p>
+              <p className="text-xs text-zinc-500">{t("Opening Float")}</p>
               <p className="font-mono font-semibold">
                 ${activeShift.summary.opening_float.toFixed(2)}
               </p>
             </div>
             <div>
-              <p className="text-xs text-zinc-500">Cash Sales</p>
+              <p className="text-xs text-zinc-500">{t("Cash Sales")}</p>
               <p className="font-mono font-semibold">
                 ${activeShift.summary.cash_sales.toFixed(2)}
               </p>
             </div>
             <div>
-              <p className="text-xs text-zinc-500">Expected Cash</p>
+              <p className="text-xs text-zinc-500">{t("Expected Cash")}</p>
               <p className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
                 ${activeShift.summary.expected_cash.toFixed(2)}
               </p>
@@ -171,7 +173,7 @@ export function ShiftModal({
             onSubmit={handleCashMovement}
             className="flex flex-col gap-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800"
           >
-            <h3 className="text-sm font-semibold">Cash Drawer In / Out</h3>
+            <h3 className="text-sm font-semibold">{t("Cash Drawer In / Out")}</h3>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <select
                 value={movementType}
@@ -180,15 +182,15 @@ export function ShiftModal({
                 }
                 className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
               >
-                <option value="in">Cash In</option>
-                <option value="out">Cash Out</option>
+                <option value="in">{t("Cash In")}</option>
+                <option value="out">{t("Cash Out")}</option>
               </select>
               <input
                 type="number"
                 step="0.01"
                 min="0.01"
                 required
-                placeholder="Amount"
+                placeholder={t("Amount")}
                 value={movementAmount}
                 onChange={(e) => setMovementAmount(e.target.value)}
                 className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
@@ -196,7 +198,7 @@ export function ShiftModal({
               <input
                 type="text"
                 required
-                placeholder="Reason"
+                placeholder={t("Reason")}
                 value={movementReason}
                 onChange={(e) => setMovementReason(e.target.value)}
                 className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
@@ -208,7 +210,7 @@ export function ShiftModal({
                 disabled={submitting}
                 className="rounded-xl border border-zinc-300 px-3.5 py-1.5 text-xs font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
               >
-                Record Movement
+                {t("Record Movement")}
               </button>
             </div>
           </form>
@@ -218,7 +220,7 @@ export function ShiftModal({
             className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50/40 p-4 dark:border-red-900/50 dark:bg-red-950/20"
           >
             <h3 className="text-sm font-semibold text-red-700 dark:text-red-300">
-              Close Shift
+              {t("Close Shift")}
             </h3>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <input
@@ -226,14 +228,14 @@ export function ShiftModal({
                 step="0.01"
                 min="0"
                 required
-                placeholder="Counted Cash (USD)"
+                placeholder={t("Counted Cash (USD)")}
                 value={countedCash}
                 onChange={(e) => setCountedCash(e.target.value)}
                 className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
               />
               <input
                 type="text"
-                placeholder="Closing note (optional)"
+                placeholder={t("Closing note (optional)")}
                 value={closingNote}
                 onChange={(e) => setClosingNote(e.target.value)}
                 className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
@@ -245,7 +247,7 @@ export function ShiftModal({
                 disabled={submitting}
                 className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50"
               >
-                Close Shift & Calculate Variance
+                {t("Close Shift & Calculate Variance")}
               </button>
             </div>
           </form>

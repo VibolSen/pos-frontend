@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
+import { usePreferences } from "@/components/PreferencesProvider";
 import { StatusBadge } from "@/components/StatusBadge";
 import { useToast } from "@/components/ToastProvider";
 import {
@@ -18,6 +19,7 @@ import type {
 
 export function InventoryClerkDashboardView() {
   const { user } = useAuth();
+  const { t } = usePreferences();
   const { showToast } = useToast();
   const outletId = user?.outlet_id ?? 1;
 
@@ -59,7 +61,7 @@ export function InventoryClerkDashboardView() {
   if (loading) {
     return (
       <div className="py-12 text-center text-sm text-zinc-500">
-        Loading inventory overview...
+        {t("Loading inventory overview...")}
       </div>
     );
   }
@@ -72,49 +74,48 @@ export function InventoryClerkDashboardView() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">
-            Inventory Workspace
+            {t("Inventory Workspace")}
           </h1>
           <p className="text-sm text-zinc-500">
-            Outlet #{outletId} stock levels, expiry alerts, and recent
-            movements
+            {t("Outlet")} #{outletId} — {t("stock levels, expiry alerts, and recent movements")}
           </p>
         </div>
         <Link
           href="/admin/inventory"
           className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500"
         >
-          Open Inventory Manager
+          {t("Open Inventory Manager")}
         </Link>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-          <p className="text-xs text-zinc-500">Tracked SKUs</p>
+          <p className="text-xs text-zinc-500">{t("Tracked SKUs")}</p>
           <p className="mt-2 font-mono text-2xl font-bold">{balances.length}</p>
         </div>
         <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-          <p className="text-xs text-zinc-500">Low Stock</p>
+          <p className="text-xs text-zinc-500">{t("Low Stock")}</p>
           <p className="mt-2 font-mono text-2xl font-bold text-amber-600 dark:text-amber-400">
             {lowStock.length}
           </p>
         </div>
         <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-          <p className="text-xs text-zinc-500">Out of Stock</p>
+          <p className="text-xs text-zinc-500">{t("Out of Stock")}</p>
           <p className="mt-2 font-mono text-2xl font-bold text-red-600 dark:text-red-400">
             {outOfStock.length}
           </p>
         </div>
         <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-          <p className="text-xs text-zinc-500">Expiring / Expired</p>
+          <p className="text-xs text-zinc-500">{t("Expiring / Expired")}</p>
           <p className="mt-2 font-mono text-2xl font-bold">{expired.length}</p>
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
-          <h2 className="mb-4 text-base font-semibold">Low Stock Items</h2>
+          <h2 className="mb-4 text-base font-semibold">{t("Low Stock Items")}</h2>
           {lowStock.length === 0 ? (
-            <p className="text-sm text-zinc-500">All items are well stocked.</p>
+            <p className="text-sm text-zinc-500">{t("All items are well stocked.")}</p>
           ) : (
             <ul className="divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
               {lowStock.slice(0, 8).map((item) => (
@@ -139,9 +140,9 @@ export function InventoryClerkDashboardView() {
         </div>
 
         <div className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
-          <h2 className="mb-4 text-base font-semibold">Recent Movements</h2>
+          <h2 className="mb-4 text-base font-semibold">{t("Recent Movements")}</h2>
           {movements.length === 0 ? (
-            <p className="text-sm text-zinc-500">No recent movements.</p>
+            <p className="text-sm text-zinc-500">{t("No recent movements.")}</p>
           ) : (
             <ul className="divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
               {movements.slice(0, 8).map((m) => (

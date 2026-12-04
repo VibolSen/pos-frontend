@@ -1,6 +1,7 @@
 "use client";
 
 import { FiPrinter } from "react-icons/fi";
+import { usePreferences } from "@/components/PreferencesProvider";
 import { printThermalReceipt } from "@/lib/print";
 import type { CheckoutResponse, SystemSettings } from "@/lib/types";
 import { Modal } from "../Modal";
@@ -14,6 +15,7 @@ export function ReceiptModal({
   settings?: SystemSettings | null;
   onClose: () => void;
 }) {
+  const { t } = usePreferences();
   if (!receipt) return null;
 
   const { sale, lines } = receipt;
@@ -61,25 +63,25 @@ export function ReceiptModal({
 
           <div className="mt-3 space-y-1 border-t border-zinc-200 pt-3 text-xs dark:border-zinc-800">
             <div className="flex justify-between">
-              <span className="text-zinc-500">Subtotal</span>
+              <span className="text-zinc-500">{t("Subtotal")}</span>
               <span className="font-mono">
                 ${Number(sale.subtotal).toFixed(2)}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-zinc-500">Discount</span>
+              <span className="text-zinc-500">{t("Discount")}</span>
               <span className="font-mono">
                 -${Number(sale.discount_total).toFixed(2)}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-zinc-500">Tax</span>
+              <span className="text-zinc-500">{t("Tax")}</span>
               <span className="font-mono">
                 ${Number(sale.tax_total).toFixed(2)}
               </span>
             </div>
             <div className="flex justify-between pt-2 text-base font-bold">
-              <span>Grand Total</span>
+              <span>{t("Grand Total")}</span>
               <span className="font-mono">
                 ${Number(sale.grand_total).toFixed(2)}
               </span>
@@ -120,14 +122,14 @@ export function ReceiptModal({
             className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 px-4 py-2 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
           >
             <FiPrinter className="h-4 w-4" />
-            <span>Print 80mm</span>
+            <span>{t("Print 80mm")}</span>
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
+            className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500"
           >
-            Done
+            {t("Done")}
           </button>
         </div>
       </div>
