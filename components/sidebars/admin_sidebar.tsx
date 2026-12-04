@@ -70,6 +70,36 @@ function getIconForHref(href: string): IconType {
   return FiGrid;
 }
 
+function getRequiredPermissionsForHref(href: string): string[] | null {
+  if (href === "/pos" || href.includes("/sales")) return ["sales.create"];
+  if (href.includes("/shifts")) return ["reports.view", "sales.void"];
+  if (href.includes("/reports")) return ["reports.view"];
+  if (href.includes("/expenses")) return ["reports.view", "expenses.view"];
+  if (
+    href.includes("/products") ||
+    href.includes("/categories") ||
+    href.includes("/brands") ||
+    href.includes("/inventory") ||
+    href.includes("/purchase-orders")
+  ) {
+    return ["inventory.adjust", "catalog.manage"];
+  }
+  if (
+    href.includes("/promotions") ||
+    href.includes("/customers") ||
+    href.includes("/suppliers") ||
+    href.includes("/outlets") ||
+    href.includes("/employees")
+  ) {
+    return ["operations.manage"];
+  }
+  if (href.includes("/users") || href.includes("/audit-logs")) {
+    return ["users.manage"];
+  }
+  if (href.includes("/settings")) return ["settings.manage"];
+  return null;
+}
+
 export const ADMIN_NAV_GROUPS: SidebarNavGroup[] = [
   {
     title: "Overview",
@@ -209,7 +239,7 @@ export function SidebarFrame({
   desktopOpen?: boolean;
   onCloseMobile: () => void;
 }) {
-  const { user, logout, hasRole } = useAuth();
+  const { user, logout, hasRole, hasPermission } = useAuth();
   const { backgroundColor, t } = usePreferences();
   const pathname = usePathname();
   const router = useRouter();
@@ -258,9 +288,12 @@ export function SidebarFrame({
 
         <nav className="flex-1 space-y-4 overflow-y-auto px-2.5 py-3">
           {groups.map((group) => {
-            const visibleItems = group.items.filter((item) =>
-              hasRole(item.roles)
-            );
+            const visibleItems = group.items.filter((item) => {
+              if (!hasRole(item.roles)) return false;
+              const required = getRequiredPermissionsForHref(item.href);
+              if (!required || !user?.capabilities) return true;
+              return required.some((cap) => hasPermission(cap));
+            });
             if (visibleItems.length === 0) return null;
 
             return (

@@ -15,7 +15,7 @@ export function Header({
   onToggleSidebar?: () => void;
   onOpenMobileMenu?: () => void;
 }) {
-  const { user, hasRole } = useAuth();
+  const { user, hasRole, hasPermission } = useAuth();
   const { backgroundColor, t } = usePreferences();
   const handleToggle = onToggleSidebar ?? onOpenMobileMenu;
   const hasCustomBg = backgroundColor !== "default";
@@ -68,7 +68,8 @@ export function Header({
           "outlet_manager",
           "supervisor",
           "cashier",
-        ]) && (
+        ]) &&
+          (!user?.capabilities || hasPermission("sales.create")) && (
           <Link
             href="/pos"
             title={t("Open POS Terminal")}
