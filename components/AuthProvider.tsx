@@ -23,6 +23,7 @@ interface AuthContextValue {
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
   hasRole: (roles: UserRole[]) => boolean;
+  hasPermission: (capability: string) => boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -74,9 +75,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [user]
   );
 
+  const hasPermission = useCallback(
+    (capability: string) => {
+      if (!user) return false;
+      if (user.role === "super_admin") return true;
+      return Boolean(user.capabilities?.includes(capability));
+    },
+    [user]
+  );
+
   return (
     <AuthContext.Provider
-      value={{ user, loading, login, logout, refreshUser, hasRole }}
+      value={{
+        user,
+        loading,
+        login,
+        logout,
+        refreshUser,
+        hasRole,
+        hasPermission,
+      }}
     >
       {children}
     </AuthContext.Provider>

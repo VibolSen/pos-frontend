@@ -794,7 +794,26 @@ export async function getUsers(params?: { role?: string; q?: string }) {
 }
 
 export async function getRolePermissions() {
-  return apiFetch<{ status: string; data: RoleMatrix }>("/roles/permissions");
+  return apiFetch<{
+    status: string;
+    data: RoleMatrix;
+    available_capabilities?: string[];
+  }>("/roles/permissions");
+}
+
+export async function updateRolePermissions(
+  roleKey: string,
+  payload: { name?: string; capabilities: string[] }
+) {
+  return apiFetch<{
+    status: string;
+    message: string;
+    data: RoleMatrix;
+    available_capabilities?: string[];
+  }>(`/roles/permissions/${roleKey}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
 }
 
 export async function createUser(payload: {

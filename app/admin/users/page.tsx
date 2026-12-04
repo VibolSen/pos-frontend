@@ -1,20 +1,27 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { FiDownload, FiEdit2, FiKey, FiPlus, FiShield, FiUserX } from "react-icons/fi";
+import { FiDownload, FiEdit2, FiKey, FiPlus, FiSave, FiShield, FiUserX } from "react-icons/fi";
+import { useAuth } from "@/components/AuthProvider";
+import { usePreferences } from "@/components/PreferencesProvider";
 import { useToast } from "@/components/ToastProvider";
 import { Button, DataTable, Input, Modal, MultiSelect, PageHeader, Select, StatusBadge, TableToolbar, type Column } from "@/components/ui";
-import { createUser, deleteUser, getOutlets, getRolePermissions, getUsers, resetUserPassword, updateUser } from "@/lib/api";
+import { createUser, deleteUser, getOutlets, getRolePermissions, getUsers, resetUserPassword, updateRolePermissions, updateUser } from "@/lib/api";
 import { exportToExcel } from "@/lib/spreadsheet";
 import type { Outlet, RoleMatrix, User } from "@/lib/types";
 
 const ROLES = ["super_admin", "admin", "outlet_manager", "supervisor", "cashier", "inventory_clerk", "accountant", "customer"];
 
 export default function AdminUsersPage() {
+  const { user: currentUser, refreshUser } = useAuth();
+  const { t } = usePreferences();
   const { showToast } = useToast();
   const [users, setUsers] = useState<User[]>([]);
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [roleMatrix, setRoleMatrix] = useState<RoleMatrix | null>(null);
+  const [availableCapabilities, setAvailableCapabilities] = useState<string[]>([]);
+  const [draftMatrix, setDraftMatrix] = useState<Record<string, string[]>>({});
+  const [savingRoleKey, setSavingRoleKey] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [roleFilters, setRoleFilters] = useState<string[]>([]);
   const [statusFilter, setStatusFilter] = useState("");
@@ -47,6 +54,12 @@ export default function AdminUsersPage() {
       setUsers(uRes.data);
       setOutlets(oRes.data);
       setRoleMatrix(pRes.data);
+      setAvailableCapabilities(pRes.available_capabilities ?? []);
+      const nextDraft: Record<string, string[]> = {};
+      for (const [k, info] of Object.entries(pRes.data)) {
+        nextDraft[k] = [...info.capabilities];
+      }
+      setDraftMatrix(nextDraft);
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Failed to load users.", "error");
     } finally {
@@ -316,19 +329,91 @@ export default function AdminUsersPage() {
         </form>
       </Modal>
 
-      <Modal open={matrixOpen} onClose={() => setMatrixOpen(false)} title="RBAC Role Permissions Matrix" maxWidthClass="max-w-2xl">
-        <div className="space-y-3 text-sm">
-          {roleMatrix && Object.entries(roleMatrix).map(([key, info]) => (
-            <div key={key} className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="font-semibold">{info.name}</span>
-                <code className="font-mono text-xs text-zinc-500">{key}</code>
+      <Modal open={matrixOpen} onClose={() => setMatrixOpen(false)} title="RBAC Role Permissions Matrix" maxWidthClass="max-w-3xl">
+        <div className="space-y-4 text-sm">
+          {roleMatrix && Object.entries(roleMatrix).map(([key, info]) => {
+            const isSuperAdmin = key === "super_admin";
+            const currentCaps = draftMatrix[key] ?? info.capabilities;
+            const capsList = availableCapabilities.length > 0 ? availableCapabilities : info.capabilities;
+            const dirty =
+              !isSuperAdmin &&
+              (currentCaps.length !== info.capabilities.length ||
+                currentCaps.some((c) => !info.capabilities.includes(c)));
+
+            async function handleSaveRole() {
+              setSavingRoleKey(key);
+              try {
+                const res = await updateRolePermissions(key, { capabilities: currentCaps });
+                setRoleMatrix(res.data);
+                if (currentUser?.role === key) {
+                  await refreshUser();
+                }
+                showToast(t("Role permissions updated."), "success");
+              } catch (err) {
+                showToast(err instanceof Error ? err.message : t("Failed to update permissions."), "error");
+              } finally {
+                setSavingRoleKey(null);
+              }
+            }
+
+            return (
+              <div key={key} className="rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold">{info.name}</span>
+                    <code className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">{key}</code>
+                  </div>
+                  {isSuperAdmin ? (
+                    <StatusBadge label="Full access (locked)" tone="info" />
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant={dirty ? "primary" : "secondary"}
+                      disabled={!dirty || savingRoleKey === key}
+                      onClick={handleSaveRole}
+                    >
+                      <FiSave className="h-3.5 w-3.5" />
+                      <span>{savingRoleKey === key ? t("Saving...") : t("Save Permissions")}</span>
+                    </Button>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {capsList.map((cap) => {
+                    const checked = isSuperAdmin || currentCaps.includes(cap);
+                    return (
+                      <label
+                        key={cap}
+                        className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition ${
+                          isSuperAdmin
+                            ? "cursor-not-allowed border-zinc-200 bg-zinc-50 opacity-75 dark:border-zinc-800 dark:bg-zinc-900"
+                            : checked
+                              ? "cursor-pointer border-emerald-500/50 bg-emerald-50/70 text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-950/30 dark:text-emerald-200"
+                              : "cursor-pointer border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/50"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          disabled={isSuperAdmin}
+                          checked={checked}
+                          onChange={() => {
+                            setDraftMatrix((prev) => {
+                              const existing = prev[key] ?? info.capabilities;
+                              const next = existing.includes(cap)
+                                ? existing.filter((c) => c !== cap)
+                                : [...existing, cap];
+                              return { ...prev, [key]: next };
+                            });
+                          }}
+                          className="h-3.5 w-3.5 accent-emerald-600"
+                        />
+                        <span className="truncate font-mono">{cap}</span>
+                      </label>
+                    );
+                  })}
+                </div>
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {info.capabilities.map((cap) => (<StatusBadge key={cap} label={cap} tone="neutral" />))}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </Modal>
     </div>

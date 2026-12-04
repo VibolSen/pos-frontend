@@ -439,6 +439,10 @@ const KM_TRANSLATIONS: Record<string, string> = {
   "Receiving...": "កំពុងទទួល...",
   "Save Adjustment": "រក្សាទុកការកែសម្រួល",
   "Role Permissions": "សិទ្ធិតួនាទី",
+  "Save Permissions": "រក្សាទុកសិទ្ធិ",
+  "Role permissions updated.": "បានធ្វើបច្ចុប្បន្នភាពសិទ្ធិតួនាទី។",
+  "Failed to update permissions.": "មិនអាចធ្វើបច្ចុប្បន្នភាពសិទ្ធិបានទេ។",
+  "Full access (locked)": "សិទ្ធិពេញលេញ (បានចាក់សោ)",
 };
 
 export function translate(lang: AppLanguage, text: string): string {

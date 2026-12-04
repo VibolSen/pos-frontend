@@ -13,6 +13,7 @@ export interface User {
   name: string;
   email: string;
   role: UserRole;
+  capabilities?: string[];
   outlet_id: number | null;
   outlet_name?: string | null;
   is_active?: boolean;
@@ -23,6 +24,7 @@ export interface RoleMatrix {
   [role: string]: {
     name: string;
     capabilities: string[];
+    is_system?: boolean;
   };
 }
 
