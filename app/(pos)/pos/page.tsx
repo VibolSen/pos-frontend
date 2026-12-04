@@ -402,9 +402,9 @@ export default function PosTerminalPage() {
   }
 
   return (
-    <div className="grid min-h-[calc(100vh-3.5rem)] grid-cols-1 lg:grid-cols-12">
+    <div className="grid min-h-[calc(100vh-3.5rem)] grid-cols-1 lg:h-[calc(100vh-3.5rem)] lg:grid-cols-12 lg:overflow-hidden">
       {/* Left: Catalog & Scan */}
-      <section className="flex flex-col gap-4 border-b border-zinc-200 p-4 lg:col-span-8 lg:border-r lg:border-b-0 lg:p-6 dark:border-zinc-800">
+      <section className="flex flex-col gap-4 border-b border-zinc-200 p-4 lg:col-span-8 lg:h-full lg:overflow-hidden lg:border-r lg:border-b-0 lg:p-6 dark:border-zinc-800">
         {/* Top Controls */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -487,62 +487,64 @@ export default function PosTerminalPage() {
         </div>
 
         {/* Product Grid */}
-        {loadingCatalog ? (
-          <div className="py-12 text-center text-sm text-zinc-500">
-            {t("Loading catalog...")}
-          </div>
-        ) : products.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-zinc-300 py-12 text-center text-sm text-zinc-500 dark:border-zinc-800">
-            {t("No products found.")}
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-            {products.map((product) => {
-              const stock = Number(product.stock_on_hand ?? 0);
-              return (
-                <button
-                  key={product.id}
-                  type="button"
-                  onClick={() => addProductToCart(product)}
-                  className="group flex flex-col justify-between rounded-2xl border border-zinc-200/80 bg-white p-4 text-left shadow-xs ring-1 ring-zinc-950/[0.03] transition hover:-translate-y-0.5 hover:border-emerald-500/60 hover:shadow-md active:scale-[0.99] dark:border-zinc-800/80 dark:bg-zinc-900 dark:ring-white/[0.04] dark:hover:border-emerald-500/60"
-                >
-                  <div>
-                    <span className="inline-block rounded-md bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
-                      {product.category ?? "General"}
-                    </span>
-                    <p className="mt-2 line-clamp-2 text-sm font-semibold text-zinc-900 group-hover:text-emerald-700 dark:text-zinc-100 dark:group-hover:text-emerald-400">
-                      {product.name}
-                    </p>
-                    <p className="mt-0.5 font-mono text-[11px] text-zinc-400">
-                      {product.sku}
-                    </p>
-                  </div>
-                  <div className="mt-4 flex items-center justify-between border-t border-zinc-100 pt-2.5 dark:border-zinc-800/80">
-                    <span className="font-mono text-base font-bold text-zinc-900 dark:text-zinc-50">
-                      ${Number(product.price).toFixed(2)}
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                        stock <= 0
-                          ? "bg-red-50 text-red-600 dark:bg-red-950/50 dark:text-red-400"
-                          : stock <= 10
-                            ? "bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
-                            : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
-                      }`}
-                    >
-                      {stock} left
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
+        <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+          {loadingCatalog ? (
+            <div className="py-12 text-center text-sm text-zinc-500">
+              {t("Loading catalog...")}
+            </div>
+          ) : products.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-zinc-300 py-12 text-center text-sm text-zinc-500 dark:border-zinc-800">
+              {t("No products found.")}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+              {products.map((product) => {
+                const stock = Number(product.stock_on_hand ?? 0);
+                return (
+                  <button
+                    key={product.id}
+                    type="button"
+                    onClick={() => addProductToCart(product)}
+                    className="group flex flex-col justify-between rounded-2xl border border-zinc-200/80 bg-white p-4 text-left shadow-xs ring-1 ring-zinc-950/[0.03] transition hover:-translate-y-0.5 hover:border-emerald-500/60 hover:shadow-md active:scale-[0.99] dark:border-zinc-800/80 dark:bg-zinc-900 dark:ring-white/[0.04] dark:hover:border-emerald-500/60"
+                  >
+                    <div>
+                      <span className="inline-block rounded-md bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
+                        {product.category ?? "General"}
+                      </span>
+                      <p className="mt-2 line-clamp-2 text-sm font-semibold text-zinc-900 group-hover:text-emerald-700 dark:text-zinc-100 dark:group-hover:text-emerald-400">
+                        {product.name}
+                      </p>
+                      <p className="mt-0.5 font-mono text-[11px] text-zinc-400">
+                        {product.sku}
+                      </p>
+                    </div>
+                    <div className="mt-4 flex items-center justify-between border-t border-zinc-100 pt-2.5 dark:border-zinc-800/80">
+                      <span className="font-mono text-base font-bold text-zinc-900 dark:text-zinc-50">
+                        ${Number(product.price).toFixed(2)}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                          stock <= 0
+                            ? "bg-red-50 text-red-600 dark:bg-red-950/50 dark:text-red-400"
+                            : stock <= 10
+                              ? "bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
+                              : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+                        }`}
+                      >
+                        {stock} left
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </section>
 
       {/* Right: Cart & Checkout */}
-      <aside className="flex flex-col justify-between bg-white p-4 lg:col-span-4 lg:p-6 dark:bg-zinc-900">
-        <div className="flex flex-col gap-4">
+      <aside className="flex flex-col justify-between bg-white p-4 lg:col-span-4 lg:h-full lg:overflow-hidden lg:p-6 dark:bg-zinc-900">
+        <div className="flex min-h-0 flex-1 flex-col gap-4">
           <div className="flex items-center justify-between border-b border-zinc-200 pb-3 dark:border-zinc-800">
             <h2 className="text-base font-semibold">
               {t("Current Order")} ({cart.reduce((s, c) => s + c.qty, 0)})
@@ -567,124 +569,66 @@ export default function PosTerminalPage() {
             )}
           </div>
 
-          {cart.length === 0 ? (
-            <p className="py-12 text-center text-sm text-zinc-400">
-              {t("Select products or scan a barcode to start an order.")}
-            </p>
-          ) : (
-            <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
-              {cart.map((item) => (
-                <li
-                  key={item.product_id}
-                  className="flex items-center justify-between gap-2 py-3"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{item.name}</p>
-                    <p className="font-mono text-xs text-zinc-500">
-                      ${item.price.toFixed(2)} each
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => updateQty(item.product_id, -1)}
-                      className="h-7 w-7 rounded-lg border border-zinc-300 text-sm font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                    >
-                      -
-                    </button>
-                    <span className="w-7 text-center font-mono text-sm">
-                      {item.qty}
+          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+            {cart.length === 0 ? (
+              <p className="py-12 text-center text-sm text-zinc-400">
+                {t("Select products or scan a barcode to start an order.")}
+              </p>
+            ) : (
+              <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                {cart.map((item) => (
+                  <li
+                    key={item.product_id}
+                    className="flex items-center justify-between gap-2 py-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{item.name}</p>
+                      <p className="font-mono text-xs text-zinc-500">
+                        ${item.price.toFixed(2)} each
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => updateQty(item.product_id, -1)}
+                        className="h-7 w-7 rounded-lg border border-zinc-300 text-sm font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                      >
+                        -
+                      </button>
+                      <span className="w-7 text-center font-mono text-sm">
+                        {item.qty}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => updateQty(item.product_id, 1)}
+                        className="h-7 w-7 rounded-lg border border-zinc-300 text-sm font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                      >
+                        +
+                      </button>
+                    </div>
+                    <span className="w-16 text-right font-mono text-sm font-semibold">
+                      ${(item.price * item.qty).toFixed(2)}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => updateQty(item.product_id, 1)}
-                      className="h-7 w-7 rounded-lg border border-zinc-300 text-sm font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                    >
-                      +
-                    </button>
-                  </div>
-                  <span className="w-16 text-right font-mono text-sm font-semibold">
-                    ${(item.price * item.qty).toFixed(2)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
 
         {/* Totals & Payment */}
-        <div className="mt-6 flex flex-col gap-4 border-t border-zinc-200 pt-4 dark:border-zinc-800">
-          <div className="space-y-2 text-xs">
-            <div>
-              <label className="mb-1 block text-zinc-500">Customer (Loyalty)</label>
-              <select
-                value={selectedCustomerId}
-                onChange={(e) => {
-                  setSelectedCustomerId(e.target.value);
-                  setRedeemPoints("0");
-                }}
-                className="w-full rounded-xl border border-zinc-300 bg-transparent px-3 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-              >
-                <option value="">Walk-in Customer</option>
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.loyalty_points} pts)
-                  </option>
-                ))}
-              </select>
-            </div>
-            {selectedCustomerId && (
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-zinc-500">
-                  Redeem pts (${Number(settings?.loyalty_redeem_rate ?? 0.05).toFixed(2)}/pt):
-                </span>
-                <input
-                  type="number"
-                  min="0"
-                  max={
-                    customers.find((c) => String(c.id) === selectedCustomerId)
-                      ?.loyalty_points ?? 0
-                  }
-                  value={redeemPoints}
-                  onChange={(e) => setRedeemPoints(e.target.value)}
-                  className="w-24 rounded-xl border border-zinc-300 bg-transparent px-2.5 py-1 font-mono text-sm dark:border-zinc-700"
-                />
-              </div>
-            )}
-            <div className="flex gap-2">
-              <input
-                type="text"
-                placeholder="Promo code..."
-                value={promoCode}
-                onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-                className="flex-1 rounded-xl border border-zinc-300 bg-transparent px-3 py-1.5 font-mono text-sm dark:border-zinc-700"
-              />
-              <button
-                type="button"
-                onClick={handleApplyPromo}
-                className="rounded-xl border border-zinc-300 px-3 py-1.5 font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
-              >
-                {appliedPromoCode ? "Applied" : "Apply"}
-              </button>
-            </div>
-            {promoDiscount > 0 && (
-              <p className="text-emerald-600 dark:text-emerald-400">
-                Promo {appliedPromoCode}: -${promoDiscount.toFixed(2)}
-              </p>
-            )}
-          </div>
-
+        <div className="mt-4 flex shrink-0 flex-col gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
           <div className="grid grid-cols-2 gap-3 text-xs">
             <div>
               <div className="mb-1 flex items-center justify-between">
-                <label className="text-zinc-500">Discount ($)</label>
+                <label className="text-zinc-500">{t("Discount ($)")}</label>
                 {!discountUnlocked && (
                   <button
                     type="button"
                     onClick={() => setPinModalOpen(true)}
                     className="font-medium text-sky-600 hover:underline dark:text-sky-400"
                   >
-                    PIN Unlock
+                    {t("PIN Unlock")}
                   </button>
                 )}
               </div>
@@ -700,7 +644,7 @@ export default function PosTerminalPage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-zinc-500">Tax ($)</label>
+              <label className="mb-1 block text-zinc-500">{t("Tax ($)")}</label>
               <input
                 type="number"
                 step="0.01"
@@ -714,7 +658,7 @@ export default function PosTerminalPage() {
 
           <div className="space-y-2 text-xs">
             <div>
-              <label className="mb-1 block text-zinc-500">Customer (Loyalty)</label>
+              <label className="mb-1 block text-zinc-500">{t("Customer (Loyalty)")}</label>
               <select
                 value={selectedCustomerId}
                 onChange={(e) => {
@@ -723,7 +667,7 @@ export default function PosTerminalPage() {
                 }}
                 className="w-full rounded-xl border border-zinc-300 bg-transparent px-3 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-900"
               >
-                <option value="">Walk-in Customer</option>
+                <option value="">{t("Walk-in Customer")}</option>
                 {customers.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name} ({c.loyalty_points} pts)
@@ -752,7 +696,7 @@ export default function PosTerminalPage() {
             <div className="flex gap-2">
               <input
                 type="text"
-                placeholder="Promo code..."
+                placeholder={t("Promo code...")}
                 value={promoCode}
                 onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
                 className="flex-1 rounded-xl border border-zinc-300 bg-transparent px-3 py-1.5 font-mono text-sm dark:border-zinc-700"
@@ -762,12 +706,12 @@ export default function PosTerminalPage() {
                 onClick={handleApplyPromo}
                 className="rounded-xl border border-zinc-300 px-3 py-1.5 font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
               >
-                {appliedPromoCode ? "Applied" : "Apply"}
+                {appliedPromoCode ? t("Applied") : t("Apply")}
               </button>
             </div>
             {promoDiscount > 0 && (
               <p className="text-emerald-600 dark:text-emerald-400">
-                Promo {appliedPromoCode}: -${promoDiscount.toFixed(2)}
+                Promo {appliedPromoCode ?? "Auto"}: -${promoDiscount.toFixed(2)}
               </p>
             )}
           </div>
