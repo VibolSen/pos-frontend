@@ -74,7 +74,7 @@ export function InventoryClerkDashboardView() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">
-            {t("Inventory Workspace")}
+            {t("Inventory Dashboard")}
           </h1>
           <p className="text-sm text-zinc-500">
             {t("Outlet")} #{outletId} — {t("stock levels, expiry alerts, and recent movements")}

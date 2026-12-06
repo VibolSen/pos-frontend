@@ -67,7 +67,7 @@ export default function AdminReportsPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Financial & Tax Reports"
+        title="Financial Reports"
         subtitle="Profit & loss summary, tax collected, tender mix, and category performance"
         actions={
           <ImportExportBar

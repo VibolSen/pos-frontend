@@ -91,7 +91,7 @@ export default function CustomerCatalogPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Customer Store & Orders"
+        title="Browse Catalog"
         subtitle="Browse products, place pickup orders, and track order history"
         actions={
           <div className="flex items-center gap-2">

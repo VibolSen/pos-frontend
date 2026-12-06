@@ -11,15 +11,19 @@ import type {
   DashboardWidgets,
   Department,
   Employee,
+  EmvTransaction,
   Expense,
   ExpiredProduct,
   FinancialReport,
+  GiftCard,
   HeldCart,
   HeldCartItem,
   InventoryBalance,
   InventoryMovement,
+  OfflineSalePayload,
   Outlet,
   Product,
+  ProductBatch,
   Promotion,
   PurchaseOrder,
   PurchaseOrderItem,
@@ -29,6 +33,7 @@ import type {
   Shift,
   ShiftHistoryItem,
   ShiftZReport,
+  StaffLeader,
   StockTransfer,
   Supplier,
   SystemSettings,
@@ -250,20 +255,7 @@ export async function discardHeldCart(id: string, outletId = 1) {
 }
 
 // ---------- Checkout / Sales ----------
-export async function submitSale(payload: {
-  outlet_id: number;
-  register_id: number;
-  shift_id?: number | null;
-  idempotency_key: string;
-  items: Array<{ product_id: number; variant_id?: number | null; quantity: number }>;
-  tender_type: string;
-  payments?: Array<{ tender_type: "cash" | "khqr" | "aba_payway"; amount: number }>;
-  currency?: "USD" | "KHR";
-  tax_total?: number;
-  discount_total?: number;
-  customer_id?: number;
-  redeem_points?: number;
-}) {
+export async function submitSale(payload: OfflineSalePayload) {
   return apiFetch<{
     status: string;
     message: string;
@@ -1141,4 +1133,196 @@ export async function placeCustomerOrder(payload: {
     "/customer/orders",
     { method: "POST", body: JSON.stringify(payload) }
   );
+}
+
+// ---------- Fast Terminal PIN & Biometric Auth ----------
+export async function pinLogin(pin_code: string, outlet_id?: number) {
+  const data = await apiFetch<{ status: string; user: User; token: string }>(
+    "/auth/pin-login",
+    {
+      method: "POST",
+      token: null,
+      body: JSON.stringify({ pin_code, outlet_id }),
+    }
+  );
+  setStoredToken(data.token);
+  return data;
+}
+
+export async function biometricLogin(credential_id: string) {
+  const data = await apiFetch<{ status: string; user: User; token: string }>(
+    "/auth/biometric-login",
+    {
+      method: "POST",
+      token: null,
+      body: JSON.stringify({ credential_id }),
+    }
+  );
+  setStoredToken(data.token);
+  return data;
+}
+
+export async function registerBiometric(payload: {
+  credential_id: string;
+  public_key: string;
+  device_name?: string;
+}) {
+  return apiFetch<{ status: string; message: string }>(
+    "/auth/biometrics/register",
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}
+
+// ---------- Product Batches / Lots / Serials ----------
+export async function getProductBatches(params?: {
+  outlet_id?: number;
+  product_id?: number;
+  q?: string;
+}) {
+  const qs = new URLSearchParams();
+  if (params?.outlet_id) qs.set("outlet_id", String(params.outlet_id));
+  if (params?.product_id) qs.set("product_id", String(params.product_id));
+  if (params?.q) qs.set("q", params.q);
+  const query = qs.toString();
+  return apiFetch<{ status: string; data: ProductBatch[] }>(
+    `/inventory/batches${query ? `?${query}` : ""}`
+  );
+}
+
+export async function createProductBatch(payload: {
+  outlet_id?: number;
+  product_id: number;
+  batch_number: string;
+  lot_number?: string;
+  serial_number?: string;
+  quantity: number;
+  unit_cost?: number;
+  manufactured_date?: string;
+  expiry_date?: string;
+  notes?: string;
+}) {
+  return apiFetch<{ status: string; message: string; data: ProductBatch }>(
+    "/inventory/batches",
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}
+
+// ---------- Gift Cards ----------
+export async function getGiftCards(q?: string) {
+  return apiFetch<{ status: string; data: GiftCard[] }>(
+    `/gift-cards${q ? `?q=${encodeURIComponent(q)}` : ""}`
+  );
+}
+
+export async function lookupGiftCard(code: string) {
+  return apiFetch<{
+    status: string;
+    data: { card: GiftCard; transactions: Array<Record<string, unknown>> };
+  }>(`/gift-cards/code/${encodeURIComponent(code)}`);
+}
+
+export async function createGiftCard(payload: {
+  code?: string;
+  customer_id?: number | null;
+  initial_balance: number;
+  expires_at?: string;
+}) {
+  return apiFetch<{ status: string; message: string; data: GiftCard }>(
+    "/gift-cards",
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}
+
+// ---------- EMV Card Terminal ----------
+export async function authorizeEmvPayment(payload: {
+  outlet_id?: number;
+  amount: number;
+  currency?: "USD" | "KHR";
+  entry_mode?: "chip" | "contactless" | "swipe";
+  card_brand?: string;
+  card_last4?: string;
+  simulate_decline?: boolean;
+}) {
+  return apiFetch<{ status: string; message: string; data: EmvTransaction }>(
+    "/payments/emv/authorize",
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}
+
+// ---------- Offline Delta Sync & Queue Reconciliation ----------
+export async function syncInventoryDelta(outletId: number, since?: string) {
+  const qs = new URLSearchParams({ outlet_id: String(outletId) });
+  if (since) qs.set("since", since);
+  return apiFetch<{
+    status: string;
+    data: {
+      server_time: string;
+      outlet_id: number;
+      delta: boolean;
+      products: Product[];
+      categories: Category[];
+      settings: SystemSettings;
+    };
+  }>(`/inventory/sync?${qs.toString()}`);
+}
+
+export async function syncOfflineSales(sales: OfflineSalePayload[]) {
+  return apiFetch<{
+    status: string;
+    message: string;
+    data: {
+      synced: Array<{ idempotency_key: string; sale_id: number; receipt_number: string }>;
+      duplicates: Array<{ idempotency_key: string; receipt_number: string }>;
+      conflicts: Array<{ idempotency_key: string; reason: string }>;
+    };
+  }>("/sales/sync", {
+    method: "POST",
+    body: JSON.stringify({ sales }),
+  });
+}
+
+// ---------- Digital Receipt Dispatch & ESC/POS Raw Print ----------
+export async function dispatchDigitalReceipt(
+  saleId: number,
+  payload: { channel: "email" | "sms"; recipient: string }
+) {
+  return apiFetch<{ status: string; message: string }>(
+    `/sales/${saleId}/dispatch-receipt`,
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}
+
+export async function printEscPosReceipt(
+  saleId: number,
+  payload?: { printer_host?: string; printer_port?: number; open_drawer?: boolean }
+) {
+  return apiFetch<{
+    status: string;
+    message: string;
+    data: {
+      receipt_number: string;
+      bytes_length: number;
+      escpos_base64: string;
+    };
+  }>(`/sales/${saleId}/print-escpos`, {
+    method: "POST",
+    body: JSON.stringify(payload ?? {}),
+  });
+}
+
+// ---------- Gamified Staff Leaderboard ----------
+export async function getStaffLeaderboard(params?: {
+  from?: string;
+  to?: string;
+  outlet_id?: number;
+}) {
+  const qs = new URLSearchParams();
+  if (params?.from) qs.set("from", params.from);
+  if (params?.to) qs.set("to", params.to);
+  if (params?.outlet_id) qs.set("outlet_id", String(params.outlet_id));
+  const query = qs.toString();
+  return apiFetch<{
+    status: string;
+    data: { range: { from: string; to: string }; leaders: StaffLeader[] };
+  }>(`/reports/leaderboard${query ? `?${query}` : ""}`);
 }

@@ -8,10 +8,12 @@ import {
   useState,
 } from "react";
 import {
+  biometricLogin as apiBiometricLogin,
   getMe,
   getStoredToken,
   login as apiLogin,
   logout as apiLogout,
+  pinLogin as apiPinLogin,
   setStoredToken,
 } from "@/lib/api";
 import type { User, UserRole } from "@/lib/types";
@@ -20,6 +22,8 @@ interface AuthContextValue {
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<User>;
+  loginWithPin: (pinCode: string, outletId?: number) => Promise<User>;
+  loginWithBiometric: (credentialId: string) => Promise<User>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
   hasRole: (roles: UserRole[]) => boolean;
@@ -50,6 +54,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(async (email: string, password: string) => {
     const res = await apiLogin(email, password);
+    setUser(res.user);
+    return res.user;
+  }, []);
+
+  const loginWithPin = useCallback(async (pinCode: string, outletId?: number) => {
+    const res = await apiPinLogin(pinCode, outletId);
+    setUser(res.user);
+    return res.user;
+  }, []);
+
+  const loginWithBiometric = useCallback(async (credentialId: string) => {
+    const res = await apiBiometricLogin(credentialId);
     setUser(res.user);
     return res.user;
   }, []);
@@ -90,6 +106,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         loading,
         login,
+        loginWithPin,
+        loginWithBiometric,
         logout,
         refreshUser,
         hasRole,

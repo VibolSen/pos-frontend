@@ -51,7 +51,7 @@ export default function AdminAuditLogsPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Audit & Activity Logs"
+        title="Audit Logs"
         subtitle="Track system changes, stock receipts, and administrative actions"
         actions={
           <ImportExportBar

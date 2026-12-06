@@ -1,7 +1,9 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import { useAuth } from "@/components/AuthProvider";
 import { usePreferences } from "@/components/PreferencesProvider";
+import { isSettingEnabled, useSettings } from "@/components/SettingsProvider";
 import { closeShift, openShift, recordCashMovement } from "@/lib/api";
 import type { ActiveShiftData } from "@/lib/types";
 import { Modal } from "../Modal";
@@ -20,8 +22,13 @@ export function ShiftModal({
   outletId: number;
   onUpdated: () => void;
 }) {
+  const { user } = useAuth();
   const { t } = usePreferences();
+  const { settings } = useSettings();
   const { showToast } = useToast();
+  const isBlindClose =
+    isSettingEnabled(settings.blind_close_shift, false) &&
+    user?.role === "cashier";
   const [openingFloat, setOpeningFloat] = useState("100");
   const [movementType, setMovementType] = useState<"in" | "out">("in");
   const [movementAmount, setMovementAmount] = useState("");
@@ -164,7 +171,9 @@ export function ShiftModal({
             <div>
               <p className="text-xs text-zinc-500">{t("Expected Cash")}</p>
               <p className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                ${activeShift.summary.expected_cash.toFixed(2)}
+                {isBlindClose
+                  ? "••••••"
+                  : `$${activeShift.summary.expected_cash.toFixed(2)}`}
               </p>
             </div>
           </div>

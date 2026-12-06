@@ -42,7 +42,7 @@ export function SuperAdminDashboardView() {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold tracking-tight">
-              {t("Platform Super Admin")}
+              {t("Super Admin Overview")}
             </h1>
             <StatusBadge label={`${outlets.length} ${t("Outlets")}`} tone="info" />
             <StatusBadge label={`${users.length} ${t("Staff")}`} tone="success" />
@@ -85,7 +85,7 @@ export function SuperAdminDashboardView() {
       </div>
 
       {/* Selected Outlet Analytics */}
-      <AdminDashboardView outletIdOverride={selectedOutletId} />
+      <AdminDashboardView outletIdOverride={selectedOutletId} hideHeader />
     </div>
   );
 }

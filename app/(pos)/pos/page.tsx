@@ -1,11 +1,21 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FiKey, FiMonitor, FiStar } from "react-icons/fi";
 import { useAuth } from "@/components/AuthProvider";
 import { usePreferences } from "@/components/PreferencesProvider";
+import {
+  formatKhr,
+  isSettingEnabled,
+  parseQuickCashAmounts,
+  useSettings,
+} from "@/components/SettingsProvider";
 import { useToast } from "@/components/ToastProvider";
 import { PinOverrideModal } from "@/components/PinOverrideModal";
+import { EmvTerminalModal } from "@/components/pos/EmvTerminalModal";
+import { FastSwitchModal } from "@/components/pos/FastSwitchModal";
 import { HeldCartsDrawer } from "@/components/pos/HeldCartsDrawer";
+import { OfflineSyncBar } from "@/components/pos/OfflineSyncBar";
 import { ReceiptModal } from "@/components/pos/ReceiptModal";
 import { ShiftModal } from "@/components/pos/ShiftModal";
 import {
@@ -19,16 +29,25 @@ import {
   getSettings,
   holdCart,
   lookupBarcode,
+  lookupGiftCard,
   resumeHeldCart,
   submitSale,
   validatePromoCode,
 } from "@/lib/api";
+import {
+  enqueueOfflineSale,
+  loadOfflineCatalog,
+  saveOfflineCatalog,
+} from "@/lib/offlineDb";
 import type {
   ActiveShiftData,
   Category,
   CheckoutResponse,
   Customer,
+  EmvTransaction,
+  GiftCard,
   HeldCart,
+  OfflineSalePayload,
   Product,
   PromoEvaluation,
   SystemSettings,
@@ -45,6 +64,7 @@ interface CartLine {
 export default function PosTerminalPage() {
   const { user } = useAuth();
   const { t } = usePreferences();
+  const { settings: ctxSettings } = useSettings();
   const { showToast } = useToast();
   const outletId = user?.outlet_id ?? 1;
 
@@ -64,9 +84,23 @@ export default function PosTerminalPage() {
   const [discountUnlocked, setDiscountUnlocked] = useState(false);
   const [pinModalOpen, setPinModalOpen] = useState(false);
 
-  const [tenderType, setTenderType] = useState<"cash" | "khqr" | "aba_payway">(
-    "cash"
-  );
+  const [tenderType, setTenderType] = useState<
+    "cash" | "khqr" | "aba_payway" | "card" | "gift_card"
+  >("cash");
+  const [emvModalOpen, setEmvModalOpen] = useState(false);
+  const [fastSwitchOpen, setFastSwitchOpen] = useState(false);
+  const [giftCardCode, setGiftCardCode] = useState("");
+  const [giftCardInfo, setGiftCardInfo] = useState<GiftCard | null>(null);
+  const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
+  const [favoriteIds, setFavoriteIds] = useState<number[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const raw = window.localStorage.getItem("pos_favorite_product_ids");
+      return raw ? (JSON.parse(raw) as number[]) : [];
+    } catch {
+      return [];
+    }
+  });
   const [currency, setCurrency] = useState<"USD" | "KHR">("USD");
   const [checkingOut, setCheckingOut] = useState(false);
 
@@ -99,7 +133,12 @@ export default function PosTerminalPage() {
       setActiveShift(shiftRes.data);
       setHeldCarts(heldRes.data);
       setCustomers(custRes.data);
-      if (setRes.data) setSettings(setRes.data);
+      if (setRes.data) {
+        setSettings(setRes.data);
+        if (setRes.data.default_currency === "KHR" || setRes.data.default_currency === "USD") {
+          setCurrency(setRes.data.default_currency);
+        }
+      }
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : "Failed to load shift status.",
@@ -121,11 +160,24 @@ export default function PosTerminalPage() {
       ]);
       setProducts(prodRes.data);
       setCategories(catRes.data);
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Failed to load catalog.",
-        "error"
+      void saveOfflineCatalog(
+        outletId,
+        prodRes.data,
+        catRes.data,
+        new Date().toISOString()
       );
+    } catch (err) {
+      const cached = await loadOfflineCatalog(outletId);
+      if (cached && cached.products.length > 0) {
+        setProducts(cached.products);
+        setCategories(cached.categories);
+        showToast("Loaded cached offline catalog from IndexedDB.", "info");
+      } else {
+        showToast(
+          err instanceof Error ? err.message : "Failed to load catalog.",
+          "error"
+        );
+      }
     } finally {
       setLoadingCatalog(false);
     }
@@ -145,8 +197,63 @@ export default function PosTerminalPage() {
     return () => clearTimeout(timer);
   }, [loadCatalog]);
 
+  const effectiveSettings = settings ?? ctxSettings;
+  const allowNegativeStock = isSettingEnabled(effectiveSettings.allow_negative_stock, true);
+  const requireOpenShift = isSettingEnabled(effectiveSettings.require_open_shift, false);
+  const loyaltyEnabled = isSettingEnabled(effectiveSettings.loyalty_enabled, true);
+  const dualCurrency = isSettingEnabled(effectiveSettings.dual_currency_display, true);
+  const enableCash = isSettingEnabled(effectiveSettings.enable_cash, true);
+  const enableKhqr = isSettingEnabled(effectiveSettings.enable_khqr, true);
+  const enableAba = isSettingEnabled(effectiveSettings.enable_aba_payway, true);
+  const enableSplit = isSettingEnabled(effectiveSettings.enable_split_payment, true);
+  const quickCashAmounts = useMemo(
+    () => parseQuickCashAmounts(effectiveSettings.cash_quick_amounts),
+    [effectiveSettings.cash_quick_amounts]
+  );
+
+  useEffect(() => {
+    const enabledTenders: Array<"cash" | "khqr" | "aba_payway" | "card" | "gift_card"> = [
+      "card",
+      "gift_card",
+    ];
+    if (enableCash) enabledTenders.unshift("cash");
+    if (enableKhqr) enabledTenders.unshift("khqr");
+    if (enableAba) enabledTenders.unshift("aba_payway");
+    if (enabledTenders.length > 0 && !enabledTenders.includes(tenderType)) {
+      queueMicrotask(() => setTenderType(enabledTenders[0]));
+    }
+    if (!enableSplit && splitMode) {
+      queueMicrotask(() => setSplitMode(false));
+    }
+  }, [enableCash, enableKhqr, enableAba, enableSplit, tenderType, splitMode]);
+
+  function toggleFavorite(productId: number) {
+    setFavoriteIds((prev) => {
+      const next = prev.includes(productId)
+        ? prev.filter((id) => id !== productId)
+        : [...prev, productId];
+      try {
+        window.localStorage.setItem("pos_favorite_product_ids", JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }
+
+  const displayedProducts = useMemo(() => {
+    if (!showFavoritesOnly) return products;
+    return products.filter((p) => favoriteIds.includes(p.id));
+  }, [products, showFavoritesOnly, favoriteIds]);
+
   function addProductToCart(product: Product) {
     const unitPrice = Number(product.price ?? product.selling_price ?? 0);
+    const availableStock = Number(product.stock_on_hand ?? 0);
+    const existingQty = cart.find((item) => item.product_id === product.id)?.qty ?? 0;
+    if (!allowNegativeStock && existingQty + 1 > availableStock) {
+      showToast(`Insufficient stock for ${product.name} (available: ${availableStock}).`, "error");
+      return;
+    }
     setCart((prev) => {
       const existing = prev.find((item) => item.product_id === product.id);
       if (existing) {
@@ -230,8 +337,39 @@ export default function PosTerminalPage() {
 
   const discountTotal = Math.max(0, Number(discountInput) || 0);
   const effectivePromoDiscount = promoEval?.discount_amount ?? promoDiscount;
-  const taxTotal = Math.max(0, Number(taxInput) || 0);
-  const grandTotal = Math.max(0, subtotal - discountTotal - effectivePromoDiscount + taxTotal);
+  const configuredTaxRate = Number(effectiveSettings.tax_rate ?? 0) || 0;
+  const taxMode = effectiveSettings.tax_mode ?? "exclusive";
+  const taxableBase = Math.max(0, subtotal - discountTotal - effectivePromoDiscount);
+  const manualTax = Math.max(0, Number(taxInput) || 0);
+  const computedTax =
+    manualTax > 0
+      ? manualTax
+      : configuredTaxRate > 0
+      ? taxMode === "inclusive"
+        ? Number((taxableBase - taxableBase / (1 + configuredTaxRate / 100)).toFixed(2))
+        : Number(((taxableBase * configuredTaxRate) / 100).toFixed(2))
+      : 0;
+  const taxTotal = computedTax;
+  const grandTotal =
+    taxMode === "inclusive"
+      ? taxableBase
+      : Math.max(0, taxableBase + taxTotal);
+
+  // Live broadcast to Customer-Facing Display (/customer-display)
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel("pos_customer_display");
+    channel.postMessage({
+      items: cart.map((c) => ({ name: c.name, qty: c.qty, price: c.price })),
+      subtotal,
+      discount: discountTotal + effectivePromoDiscount,
+      tax: taxTotal,
+      grandTotal,
+      tenderType,
+      lastReceipt: receipt?.sale.receipt_number ?? null,
+    });
+    return () => channel.close();
+  }, [cart, subtotal, discountTotal, effectivePromoDiscount, taxTotal, grandTotal, tenderType, receipt]);
 
   async function handleHoldCart() {
     if (cart.length === 0) return;
@@ -318,17 +456,8 @@ export default function PosTerminalPage() {
     }
   }
 
-  async function handleCheckout() {
+  async function finalizeCheckoutSubmission(emvTx?: EmvTransaction) {
     if (cart.length === 0) return;
-    if (!activeShift) {
-      showToast("Please open a shift before completing a sale.", "error");
-      setShiftModalOpen(true);
-      return;
-    }
-    if (discountTotal > subtotal) {
-      showToast("Discount cannot exceed subtotal.", "error");
-      return;
-    }
 
     setCheckingOut(true);
     try {
@@ -337,12 +466,15 @@ export default function PosTerminalPage() {
           ? crypto.randomUUID()
           : `sale-${Date.now()}`;
 
-      const ptsToRedeem = selectedCustomerId ? Math.max(0, Math.floor(Number(redeemPoints) || 0)) : 0;
+      const ptsToRedeem =
+        loyaltyEnabled && selectedCustomerId
+          ? Math.max(0, Math.floor(Number(redeemPoints) || 0))
+          : 0;
       const splitPayments = splitMode
         ? ([
-            { tender_type: "cash" as const, amount: Number(splitCash) || 0 },
-            { tender_type: "khqr" as const, amount: Number(splitKhqr) || 0 },
-            { tender_type: "aba_payway" as const, amount: Number(splitAba) || 0 },
+            ...(enableCash ? [{ tender_type: "cash" as const, amount: Number(splitCash) || 0 }] : []),
+            ...(enableKhqr ? [{ tender_type: "khqr" as const, amount: Number(splitKhqr) || 0 }] : []),
+            ...(enableAba ? [{ tender_type: "aba_payway" as const, amount: Number(splitAba) || 0 }] : []),
           ].filter((p) => p.amount > 0))
         : undefined;
 
@@ -355,10 +487,10 @@ export default function PosTerminalPage() {
         }
       }
 
-      const res = await submitSale({
+      const salePayload: OfflineSalePayload = {
         outlet_id: outletId,
-        register_id: activeShift.shift.register_id ?? 1,
-        shift_id: activeShift.shift.id,
+        register_id: activeShift?.shift.register_id ?? 1,
+        shift_id: activeShift?.shift.id ?? null,
         idempotency_key: idempotencyKey,
         items: cart.map((c) => ({
           product_id: c.product_id,
@@ -371,7 +503,28 @@ export default function PosTerminalPage() {
         tax_total: taxTotal,
         customer_id: selectedCustomerId ? Number(selectedCustomerId) : undefined,
         redeem_points: ptsToRedeem > 0 ? ptsToRedeem : undefined,
-      });
+        gift_card_code: tenderType === "gift_card" ? giftCardCode.trim() : undefined,
+        emv_reference: emvTx?.reference,
+      };
+
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        await enqueueOfflineSale({
+          idempotency_key: idempotencyKey,
+          payload: salePayload,
+          grand_total: grandTotal,
+          items_count: cart.reduce((sum, c) => sum + c.qty, 0),
+          queued_at: new Date().toISOString(),
+          status: "pending",
+        });
+        window.dispatchEvent(new Event("pos-offline-queue-updated"));
+        setCart([]);
+        setDiscountInput("0");
+        setTaxInput("0");
+        showToast("Offline: Sale queued in IndexedDB for auto-sync.", "info");
+        return;
+      }
+
+      const res = await submitSale(salePayload);
 
       setReceipt(res.data);
       setCart([]);
@@ -384,6 +537,8 @@ export default function PosTerminalPage() {
       setSelectedCustomerId("");
       setRedeemPoints("0");
       setCashTendered("");
+      setGiftCardCode("");
+      setGiftCardInfo(null);
       setSplitMode(false);
       setSplitCash("");
       setSplitKhqr("");
@@ -399,6 +554,42 @@ export default function PosTerminalPage() {
     } finally {
       setCheckingOut(false);
     }
+  }
+
+  async function handleCheckout() {
+    if (cart.length === 0) return;
+    if (requireOpenShift && !activeShift) {
+      showToast("Please open a shift before completing a sale.", "error");
+      setShiftModalOpen(true);
+      return;
+    }
+    if (discountTotal > subtotal) {
+      showToast("Discount cannot exceed subtotal.", "error");
+      return;
+    }
+    const maxCashierDiscountPct = Number(effectiveSettings.max_cashier_discount_pct ?? 10);
+    if (
+      isSettingEnabled(effectiveSettings.pin_required_discount, true) &&
+      !discountUnlocked &&
+      subtotal > 0 &&
+      (discountTotal / subtotal) * 100 > maxCashierDiscountPct
+    ) {
+      showToast(
+        `Discount exceeds ${maxCashierDiscountPct}% limit. Supervisor PIN required.`,
+        "error"
+      );
+      setPinModalOpen(true);
+      return;
+    }
+    if (!splitMode && tenderType === "card") {
+      setEmvModalOpen(true);
+      return;
+    }
+    if (!splitMode && tenderType === "gift_card" && !giftCardCode.trim()) {
+      showToast("Enter a gift card code first.", "error");
+      return;
+    }
+    await finalizeCheckoutSubmission();
   }
 
   return (
@@ -429,6 +620,26 @@ export default function PosTerminalPage() {
             >
               {t("Held Carts")} ({heldCarts.length})
             </button>
+
+            <button
+              type="button"
+              onClick={() => setFastSwitchOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800"
+            >
+              <FiKey className="h-3.5 w-3.5" />
+              <span>Switch Cashier</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => window.open("/customer-display", "_blank", "width=1024,height=700")}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800"
+            >
+              <FiMonitor className="h-3.5 w-3.5" />
+              <span>Customer Display</span>
+            </button>
+
+            <OfflineSyncBar onSynced={() => { void loadCatalog(); void loadShiftAndHeld(); }} />
           </div>
 
           <form onSubmit={handleBarcodeSubmit} className="flex gap-2">
@@ -460,14 +671,29 @@ export default function PosTerminalPage() {
           <div className="flex gap-1.5 overflow-x-auto pb-1">
             <button
               type="button"
-              onClick={() => setSelectedCategory("")}
+              onClick={() => {
+                setShowFavoritesOnly(false);
+                setSelectedCategory("");
+              }}
               className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
-                selectedCategory === ""
+                !showFavoritesOnly && selectedCategory === ""
                   ? "bg-emerald-600 text-white"
                   : "border border-zinc-300 bg-white text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
               }`}
             >
               {t("All")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowFavoritesOnly((prev) => !prev)}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition ${
+                showFavoritesOnly
+                  ? "bg-amber-500 text-white"
+                  : "border border-zinc-300 bg-white text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+              }`}
+            >
+              <FiStar className="h-3 w-3" />
+              <span>Favorites ({favoriteIds.length})</span>
             </button>
             {categories.map((cat) => (
               <button
@@ -492,25 +718,50 @@ export default function PosTerminalPage() {
             <div className="py-12 text-center text-sm text-zinc-500">
               {t("Loading catalog...")}
             </div>
-          ) : products.length === 0 ? (
+          ) : displayedProducts.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-zinc-300 py-12 text-center text-sm text-zinc-500 dark:border-zinc-800">
               {t("No products found.")}
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-              {products.map((product) => {
+              {displayedProducts.map((product) => {
                 const stock = Number(product.stock_on_hand ?? 0);
+                const isFav = favoriteIds.includes(product.id);
                 return (
-                  <button
+                  <div
                     key={product.id}
-                    type="button"
+                    role="button"
+                    tabIndex={0}
                     onClick={() => addProductToCart(product)}
-                    className="group flex flex-col justify-between rounded-2xl border border-zinc-200/80 bg-white p-4 text-left shadow-xs ring-1 ring-zinc-950/[0.03] transition hover:-translate-y-0.5 hover:border-emerald-500/60 hover:shadow-md active:scale-[0.99] dark:border-zinc-800/80 dark:bg-zinc-900 dark:ring-white/[0.04] dark:hover:border-emerald-500/60"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        addProductToCart(product);
+                      }
+                    }}
+                    className="group relative flex cursor-pointer flex-col justify-between rounded-2xl border border-zinc-200/80 bg-white p-4 text-left shadow-xs ring-1 ring-zinc-950/[0.03] transition hover:-translate-y-0.5 hover:border-emerald-500/60 hover:shadow-md active:scale-[0.99] dark:border-zinc-800/80 dark:bg-zinc-900 dark:ring-white/[0.04] dark:hover:border-emerald-500/60"
                   >
                     <div>
-                      <span className="inline-block rounded-md bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
-                        {product.category ?? "General"}
-                      </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-block rounded-md bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
+                          {product.category ?? "General"}
+                        </span>
+                        <button
+                          type="button"
+                          title="Toggle favorite"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleFavorite(product.id);
+                          }}
+                          className={`rounded-md p-1 transition ${
+                            isFav
+                              ? "text-amber-500"
+                              : "text-zinc-300 hover:text-amber-400 dark:text-zinc-700"
+                          }`}
+                        >
+                          <FiStar className={`h-3.5 w-3.5 ${isFav ? "fill-amber-400" : ""}`} />
+                        </button>
+                      </div>
                       <p className="mt-2 line-clamp-2 text-sm font-semibold text-zinc-900 group-hover:text-emerald-700 dark:text-zinc-100 dark:group-hover:text-emerald-400">
                         {product.name}
                       </p>
@@ -534,7 +785,7 @@ export default function PosTerminalPage() {
                         {stock} left
                       </span>
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -675,10 +926,10 @@ export default function PosTerminalPage() {
                 ))}
               </select>
             </div>
-            {selectedCustomerId && (
+            {loyaltyEnabled && selectedCustomerId && (
               <div className="flex items-center justify-between gap-2">
                 <span className="text-zinc-500">
-                  Redeem pts (${Number(settings?.loyalty_redeem_rate ?? 0.05).toFixed(2)}/pt):
+                  Redeem pts (${Number(effectiveSettings.loyalty_redeem_rate ?? 0.05).toFixed(2)}/pt):
                 </span>
                 <input
                   type="number"
@@ -723,14 +974,16 @@ export default function PosTerminalPage() {
                 value={tenderType}
                 onChange={(e) =>
                   setTenderType(
-                    e.target.value as "cash" | "khqr" | "aba_payway"
+                    e.target.value as "cash" | "khqr" | "aba_payway" | "card" | "gift_card"
                   )
                 }
                 className="w-full rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
               >
-                <option value="cash">{t("Cash")}</option>
-                <option value="khqr">KHQR</option>
-                <option value="aba_payway">ABA PayWay</option>
+                {enableCash && <option value="cash">{t("Cash")}</option>}
+                {enableKhqr && <option value="khqr">KHQR</option>}
+                {enableAba && <option value="aba_payway">ABA PayWay</option>}
+                <option value="card">EMV Card</option>
+                <option value="gift_card">Gift Card</option>
               </select>
             </div>
             <div>
@@ -748,15 +1001,19 @@ export default function PosTerminalPage() {
 
           <div className="space-y-2 text-xs">
             <div className="flex items-center justify-between">
-              <label className="flex items-center gap-2 font-medium text-zinc-600 dark:text-zinc-300">
-                <input
-                  type="checkbox"
-                  checked={splitMode}
-                  onChange={(e) => setSplitMode(e.target.checked)}
-                  className="h-3.5 w-3.5 accent-emerald-600"
-                />
-                <span>{t("Split Tender")}</span>
-              </label>
+              {enableSplit ? (
+                <label className="flex items-center gap-2 font-medium text-zinc-600 dark:text-zinc-300">
+                  <input
+                    type="checkbox"
+                    checked={splitMode}
+                    onChange={(e) => setSplitMode(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-emerald-600"
+                  />
+                  <span>{t("Split Tender")}</span>
+                </label>
+              ) : (
+                <span />
+              )}
               {!splitMode && tenderType === "cash" && Number(cashTendered) > 0 && (
                 <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
                   {t("Change")}: ${Math.max(0, Number(cashTendered) - grandTotal).toFixed(2)}
@@ -766,36 +1023,42 @@ export default function PosTerminalPage() {
 
             {splitMode ? (
               <div className="grid grid-cols-3 gap-2">
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="Cash $"
-                  value={splitCash}
-                  onChange={(e) => setSplitCash(e.target.value)}
-                  className="rounded-xl border border-zinc-300 bg-transparent px-2.5 py-1.5 font-mono text-xs dark:border-zinc-700"
-                />
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="KHQR $"
-                  value={splitKhqr}
-                  onChange={(e) => setSplitKhqr(e.target.value)}
-                  className="rounded-xl border border-zinc-300 bg-transparent px-2.5 py-1.5 font-mono text-xs dark:border-zinc-700"
-                />
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="ABA $"
-                  value={splitAba}
-                  onChange={(e) => setSplitAba(e.target.value)}
-                  className="rounded-xl border border-zinc-300 bg-transparent px-2.5 py-1.5 font-mono text-xs dark:border-zinc-700"
-                />
+                {enableCash && (
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="Cash $"
+                    value={splitCash}
+                    onChange={(e) => setSplitCash(e.target.value)}
+                    className="rounded-xl border border-zinc-300 bg-transparent px-2.5 py-1.5 font-mono text-xs dark:border-zinc-700"
+                  />
+                )}
+                {enableKhqr && (
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="KHQR $"
+                    value={splitKhqr}
+                    onChange={(e) => setSplitKhqr(e.target.value)}
+                    className="rounded-xl border border-zinc-300 bg-transparent px-2.5 py-1.5 font-mono text-xs dark:border-zinc-700"
+                  />
+                )}
+                {enableAba && (
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="ABA $"
+                    value={splitAba}
+                    onChange={(e) => setSplitAba(e.target.value)}
+                    className="rounded-xl border border-zinc-300 bg-transparent px-2.5 py-1.5 font-mono text-xs dark:border-zinc-700"
+                  />
+                )}
               </div>
             ) : tenderType === "cash" ? (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <input
                   type="number"
                   step="0.01"
@@ -803,9 +1066,9 @@ export default function PosTerminalPage() {
                   placeholder="Cash tendered ($)"
                   value={cashTendered}
                   onChange={(e) => setCashTendered(e.target.value)}
-                  className="flex-1 rounded-xl border border-zinc-300 bg-transparent px-3 py-1.5 font-mono text-xs dark:border-zinc-700"
+                  className="min-w-28 flex-1 rounded-xl border border-zinc-300 bg-transparent px-3 py-1.5 font-mono text-xs dark:border-zinc-700"
                 />
-                {[10, 20, 50].map((amt) => (
+                {quickCashAmounts.map((amt) => (
                   <button
                     key={amt}
                     type="button"
@@ -815,6 +1078,67 @@ export default function PosTerminalPage() {
                     ${amt}
                   </button>
                 ))}
+              </div>
+            ) : tenderType === "gift_card" ? (
+              <div className="space-y-2">
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="Gift card code (e.g. GC-XXXX)"
+                    value={giftCardCode}
+                    onChange={(e) => setGiftCardCode(e.target.value.toUpperCase())}
+                    className="flex-1 rounded-xl border border-zinc-300 bg-transparent px-3 py-1.5 font-mono text-xs dark:border-zinc-700"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!giftCardCode.trim()) return;
+                      try {
+                        const res = await lookupGiftCard(giftCardCode.trim());
+                        setGiftCardInfo(res.data.card);
+                        showToast(
+                          `Gift card balance: $${Number(res.data.card.current_balance).toFixed(2)}`,
+                          "success"
+                        );
+                      } catch (err) {
+                        setGiftCardInfo(null);
+                        showToast(
+                          err instanceof Error ? err.message : "Gift card not found.",
+                          "error"
+                        );
+                      }
+                    }}
+                    className="rounded-xl border border-zinc-300 px-3 py-1.5 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                  >
+                    Check
+                  </button>
+                </div>
+                {giftCardInfo && (
+                  <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                    Active Balance: ${Number(giftCardInfo.current_balance).toFixed(2)} ({giftCardInfo.status})
+                  </p>
+                )}
+              </div>
+            ) : (tenderType === "khqr" || tenderType === "aba_payway") && (effectiveSettings.khqr_qr_image_url || effectiveSettings.khqr_account_id) ? (
+              <div className="flex items-center gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-2.5 dark:border-zinc-800 dark:bg-zinc-900/60">
+                {effectiveSettings.khqr_qr_image_url && (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={effectiveSettings.khqr_qr_image_url}
+                    alt="KHQR Payment"
+                    className="h-14 w-14 rounded-lg border bg-white p-0.5 object-contain"
+                  />
+                )}
+                <div className="min-w-0 text-[11px]">
+                  <p className="font-semibold text-zinc-800 dark:text-zinc-200 truncate">
+                    {effectiveSettings.khqr_merchant_name || effectiveSettings.store_name}
+                  </p>
+                  {effectiveSettings.khqr_account_id && (
+                    <p className="font-mono text-zinc-500 truncate">
+                      {effectiveSettings.khqr_account_id}
+                    </p>
+                  )}
+                </div>
               </div>
             ) : null}
           </div>
@@ -846,13 +1170,22 @@ export default function PosTerminalPage() {
               <span>{t("Subtotal")}</span>
               <span className="font-mono">${subtotal.toFixed(2)}</span>
             </div>
+            {taxTotal > 0 && (
+              <div className="flex justify-between text-zinc-500">
+                <span>
+                  {effectiveSettings.tax_label || t("Tax")}
+                  {taxMode === "inclusive" ? " (incl.)" : ""}
+                </span>
+                <span className="font-mono">${taxTotal.toFixed(2)}</span>
+              </div>
+            )}
             <div className="flex justify-between text-lg font-bold">
               <span>{t("Grand Total")}</span>
               <span className="font-mono">
                 ${grandTotal.toFixed(2)}
-                {currency === "KHR" && (
+                {(currency === "KHR" || dualCurrency) && (
                   <span className="ml-1.5 text-xs font-normal text-zinc-500">
-                    ({Math.round(grandTotal * Number(settings?.khr_exchange_rate ?? 4100)).toLocaleString()} ៛)
+                    ({formatKhr(grandTotal, effectiveSettings)})
                   </span>
                 )}
               </span>
@@ -897,7 +1230,24 @@ export default function PosTerminalPage() {
         }}
       />
 
-      <ReceiptModal receipt={receipt} settings={settings} onClose={() => setReceipt(null)} />
+      <ReceiptModal receipt={receipt} settings={effectiveSettings} onClose={() => setReceipt(null)} />
+
+      <EmvTerminalModal
+        open={emvModalOpen}
+        amount={grandTotal}
+        currency={currency}
+        outletId={outletId}
+        onClose={() => setEmvModalOpen(false)}
+        onApproved={(tx) => {
+          setEmvModalOpen(false);
+          void finalizeCheckoutSubmission(tx);
+        }}
+      />
+
+      <FastSwitchModal
+        open={fastSwitchOpen}
+        onClose={() => setFastSwitchOpen(false)}
+      />
     </div>
   );
 }

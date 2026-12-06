@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { usePreferences } from "@/components/PreferencesProvider";
 import { StatusBadge } from "@/components/StatusBadge";
+import { StaffLeaderboardWidget } from "@/components/dashboards/StaffLeaderboardWidget";
 import { getActiveShift, getHeldCarts } from "@/lib/api";
 import type { ActiveShiftData, HeldCart } from "@/lib/types";
 
@@ -84,6 +85,8 @@ export function ShiftSummaryDashboard({
           </p>
         </div>
       </div>
+
+      <StaffLeaderboardWidget outletId={outletId} />
     </div>
   );
 }
@@ -91,7 +94,7 @@ export function ShiftSummaryDashboard({
 export function SupervisorDashboardView() {
   return (
     <ShiftSummaryDashboard
-      title="Supervisor Floor Overview"
+      title="Floor Overview"
       subtitle="Monitor active shift drawer, held orders, and authorize POS overrides"
     />
   );

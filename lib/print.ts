@@ -1,4 +1,4 @@
-import type { SaleLine, SaleRecord, ShiftZReport } from "./types";
+import type { SaleLine, SaleRecord, ShiftZReport, SystemSettings } from "./types";
 
 function escapeHtml(value: string): string {
   return value
@@ -49,7 +49,8 @@ export function printThermalReceipt({
   outletName = "POS Store",
   header = "Thank you for shopping!",
   footer = "Please come again!",
-  paperWidth = "80mm",
+  paperWidth,
+  settings,
 }: {
   sale: SaleRecord;
   lines: SaleLine[];
@@ -57,7 +58,24 @@ export function printThermalReceipt({
   header?: string;
   footer?: string;
   paperWidth?: "80mm" | "58mm";
+  settings?: Partial<SystemSettings> | null;
 }) {
+  const effectivePaper = paperWidth ?? settings?.receipt_paper_size ?? "80mm";
+  const effectiveName = settings?.store_name || outletName;
+  const effectiveHeader = settings?.receipt_header ?? header;
+  const effectiveFooter = settings?.receipt_footer ?? footer;
+  const showLogo = (settings?.receipt_show_logo ?? "1") === "1" && Boolean(settings?.store_logo_url);
+  const showTaxId = (settings?.receipt_show_tax_id ?? "1") === "1" && Boolean(settings?.tax_id);
+  const showCashier = (settings?.receipt_show_cashier ?? "1") === "1" && Boolean(sale.cashier_name);
+  const showKhr = (settings?.receipt_show_khr ?? "1") === "1";
+  const showBarcode = (settings?.receipt_show_barcode ?? "1") === "1";
+  const taxLabel = settings?.tax_label || "Tax";
+  const khrRate = Number(settings?.khr_exchange_rate ?? 4100) || 4100;
+  const khrRounding = Number(settings?.khr_rounding ?? 100) || 1;
+  const rawKhr = Number(sale.grand_total) * khrRate;
+  const khrTotal = khrRounding > 1 ? Math.round(rawKhr / khrRounding) * khrRounding : Math.round(rawKhr);
+  const copies = Math.max(1, Math.min(5, Number(settings?.receipt_copies ?? 1) || 1));
+
   const lineRows = lines
     .map(
       (line) => `
@@ -71,16 +89,56 @@ export function printThermalReceipt({
     )
     .join("");
 
+  const singleReceiptBody = `
+  <div class="receipt-copy">
+    <div class="center">
+      ${showLogo ? `<img src="${escapeHtml(settings!.store_logo_url!)}" alt="Logo" style="max-height:42px;max-width:120px;margin:0 auto 4px;display:block;object-fit:contain;" />` : ""}
+      <div style="font-size:14px;font-weight:700;">${escapeHtml(effectiveName)}</div>
+      ${settings?.store_legal_name ? `<div style="font-size:10px;">${escapeHtml(settings.store_legal_name)}</div>` : ""}
+      ${settings?.store_address ? `<div style="font-size:10px;">${escapeHtml(settings.store_address)}</div>` : ""}
+      ${settings?.store_phone ? `<div style="font-size:10px;">Tel: ${escapeHtml(settings.store_phone)}</div>` : ""}
+      ${showTaxId ? `<div style="font-size:10px;">VAT TIN: ${escapeHtml(settings!.tax_id!)}</div>` : ""}
+      ${effectiveHeader ? `<div style="font-size:10px;margin-top:2px;">${escapeHtml(effectiveHeader)}</div>` : ""}
+    </div>
+    <div class="divider"></div>
+    <div style="font-size:10px;">
+      <div>Receipt: <strong>${escapeHtml(sale.receipt_number)}</strong></div>
+      <div>Date: ${escapeHtml(new Date(sale.created_at).toLocaleString())}</div>
+      ${showCashier ? `<div>Cashier: ${escapeHtml(sale.cashier_name!)}</div>` : ""}
+      <div>Status: ${escapeHtml(sale.status.toUpperCase())}</div>
+      ${sale.tender_type ? `<div>Tender: ${escapeHtml(sale.tender_type.toUpperCase())}</div>` : ""}
+    </div>
+    <div class="divider"></div>
+    <table>${lineRows}</table>
+    <div class="divider"></div>
+    <table class="totals">
+      <tr><td>Subtotal</td><td style="text-align:right;">$${Number(sale.subtotal).toFixed(2)}</td></tr>
+      <tr><td>Discount</td><td style="text-align:right;">-$${Number(sale.discount_total).toFixed(2)}</td></tr>
+      <tr><td>${escapeHtml(taxLabel)}</td><td style="text-align:right;">$${Number(sale.tax_total).toFixed(2)}</td></tr>
+      <tr class="grand"><td>TOTAL</td><td style="text-align:right;">$${Number(sale.grand_total).toFixed(2)}</td></tr>
+      ${showKhr ? `<tr><td style="font-weight:600;">KHR (@${khrRate})</td><td style="text-align:right;font-weight:600;">${khrTotal.toLocaleString()} ៛</td></tr>` : ""}
+    </table>
+    <div class="divider"></div>
+    ${showBarcode ? `<div style="margin:6px 0;">${renderBarcodeSvg(sale.receipt_number)}<div class="center" style="font-size:9px;">${escapeHtml(sale.receipt_number)}</div></div>` : ""}
+    <div class="center" style="font-size:10px;margin-top:6px;">
+      ${escapeHtml(effectiveFooter)}
+    </div>
+  </div>`;
+
+  const allCopies = Array.from({ length: copies })
+    .map(() => singleReceiptBody)
+    .join(`<div style="page-break-after:always;"></div>`);
+
   const html = `<!doctype html>
 <html>
 <head>
   <meta charset="utf-8" />
   <title>Receipt ${escapeHtml(sale.receipt_number)}</title>
   <style>
-    @page { size: ${paperWidth} auto; margin: 4mm; }
+    @page { size: ${effectivePaper} auto; margin: 4mm; }
     * { box-sizing: border-box; }
     body {
-      width: ${paperWidth === "58mm" ? "50mm" : "72mm"};
+      width: ${effectivePaper === "58mm" ? "50mm" : "72mm"};
       margin: 0 auto;
       padding: 4px;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -96,31 +154,7 @@ export function printThermalReceipt({
   </style>
 </head>
 <body>
-  <div class="center">
-    <div style="font-size:14px;font-weight:700;">${escapeHtml(outletName)}</div>
-    <div style="font-size:10px;">${escapeHtml(header)}</div>
-  </div>
-  <div class="divider"></div>
-  <div style="font-size:10px;">
-    <div>Receipt: <strong>${escapeHtml(sale.receipt_number)}</strong></div>
-    <div>Date: ${escapeHtml(new Date(sale.created_at).toLocaleString())}</div>
-    ${sale.cashier_name ? `<div>Cashier: ${escapeHtml(sale.cashier_name)}</div>` : ""}
-    <div>Status: ${escapeHtml(sale.status.toUpperCase())}</div>
-    ${sale.tender_type ? `<div>Tender: ${escapeHtml(sale.tender_type.toUpperCase())}</div>` : ""}
-  </div>
-  <div class="divider"></div>
-  <table>${lineRows}</table>
-  <div class="divider"></div>
-  <table class="totals">
-    <tr><td>Subtotal</td><td style="text-align:right;">$${Number(sale.subtotal).toFixed(2)}</td></tr>
-    <tr><td>Discount</td><td style="text-align:right;">-$${Number(sale.discount_total).toFixed(2)}</td></tr>
-    <tr><td>Tax</td><td style="text-align:right;">$${Number(sale.tax_total).toFixed(2)}</td></tr>
-    <tr class="grand"><td>TOTAL</td><td style="text-align:right;">$${Number(sale.grand_total).toFixed(2)}</td></tr>
-  </table>
-  <div class="divider"></div>
-  <div class="center" style="font-size:10px;margin-top:6px;">
-    ${escapeHtml(footer)}
-  </div>
+  ${allCopies}
 </body>
 </html>`;
 

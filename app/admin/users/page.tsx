@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { usePathname } from "next/navigation";
 import { FiDownload, FiEdit2, FiKey, FiPlus, FiSave, FiShield, FiUserX } from "react-icons/fi";
 import { useAuth } from "@/components/AuthProvider";
 import { usePreferences } from "@/components/PreferencesProvider";
@@ -13,7 +14,9 @@ import type { Outlet, RoleMatrix, User } from "@/lib/types";
 const ROLES = ["super_admin", "admin", "outlet_manager", "supervisor", "cashier", "inventory_clerk", "accountant", "customer"];
 
 export default function AdminUsersPage() {
+  const pathname = usePathname();
   const { user: currentUser, refreshUser } = useAuth();
+  const pageTitle = pathname === "/super_admin/users" ? "Users & Role Matrix" : "Users & Roles";
   const { t } = usePreferences();
   const { showToast } = useToast();
   const [users, setUsers] = useState<User[]>([]);
@@ -189,7 +192,7 @@ export default function AdminUsersPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Users & Roles"
+        title={pageTitle}
         subtitle="Staff accounts, outlet assignments, and RBAC permissions"
         actions={
           <>

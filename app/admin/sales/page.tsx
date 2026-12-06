@@ -3,6 +3,8 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { FiDownload, FiEye, FiPrinter, FiRotateCcw, FiSlash } from "react-icons/fi";
 import { useAuth } from "@/components/AuthProvider";
+import { PinOverrideModal } from "@/components/PinOverrideModal";
+import { isSettingEnabled, useSettings } from "@/components/SettingsProvider";
 import { useToast } from "@/components/ToastProvider";
 import {
   Button,
@@ -29,7 +31,9 @@ import type { SaleLine, SaleRecord, SystemSettings } from "@/lib/types";
 
 export default function AdminSalesPage() {
   const { user } = useAuth();
+  const { settings: ctxSettings } = useSettings();
   const { showToast } = useToast();
+  const [pinModalOpen, setPinModalOpen] = useState(false);
   const outletId = user?.outlet_id ?? 1;
   const isSuperAdmin = user?.role === "super_admin";
 
@@ -93,8 +97,9 @@ export default function AdminSalesPage() {
     }
   }
 
-  async function handleActionSubmit(e: FormEvent) {
-    e.preventDefault();
+  const effectiveSettings = settings ?? ctxSettings;
+
+  async function executeSaleAction() {
     if (!actionTarget) return;
     setSubmitting(true);
     try {
@@ -116,6 +121,21 @@ export default function AdminSalesPage() {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  async function handleActionSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!actionTarget) return;
+    const needsPin =
+      (actionTarget.mode === "void" &&
+        isSettingEnabled(effectiveSettings.pin_required_void, false)) ||
+      (actionTarget.mode === "refund" &&
+        isSettingEnabled(effectiveSettings.pin_required_refund, false));
+    if (needsPin) {
+      setPinModalOpen(true);
+      return;
+    }
+    await executeSaleAction();
   }
 
   const filteredSales = useMemo(() => {
@@ -375,10 +395,11 @@ export default function AdminSalesPage() {
                     printThermalReceipt({
                       sale: detailSale.sale,
                       lines: detailSale.lines,
-                      outletName: settings?.store_name || detailSale.sale.outlet_name || "POS Store",
-                      header: settings?.receipt_header,
-                      footer: settings?.receipt_footer,
+                      outletName: effectiveSettings.store_name || detailSale.sale.outlet_name || "POS Store",
+                      header: effectiveSettings.receipt_header,
+                      footer: effectiveSettings.receipt_footer,
                       paperWidth: "80mm",
+                      settings: effectiveSettings,
                     })
                   }
                 >
@@ -392,10 +413,11 @@ export default function AdminSalesPage() {
                     printThermalReceipt({
                       sale: detailSale.sale,
                       lines: detailSale.lines,
-                      outletName: settings?.store_name || detailSale.sale.outlet_name || "POS Store",
-                      header: settings?.receipt_header,
-                      footer: settings?.receipt_footer,
+                      outletName: effectiveSettings.store_name || detailSale.sale.outlet_name || "POS Store",
+                      header: effectiveSettings.receipt_header,
+                      footer: effectiveSettings.receipt_footer,
                       paperWidth: "58mm",
+                      settings: effectiveSettings,
                     })
                   }
                 >
@@ -444,6 +466,20 @@ export default function AdminSalesPage() {
           </div>
         </form>
       </Modal>
+
+      <PinOverrideModal
+        open={pinModalOpen}
+        onClose={() => setPinModalOpen(false)}
+        title={
+          actionTarget?.mode === "refund"
+            ? "Authorize Sale Refund"
+            : "Authorize Sale Void"
+        }
+        onAuthorized={() => {
+          setPinModalOpen(false);
+          void executeSaleAction();
+        }}
+      />
     </div>
   );
 }

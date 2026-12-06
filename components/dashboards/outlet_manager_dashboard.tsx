@@ -13,11 +13,11 @@ export function OutletManagerDashboardView() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
         <div>
-          <h2 className="text-lg font-semibold">
-            {t("Outlet")} #{user?.outlet_id ?? 1} {t("Operations")}
-          </h2>
+          <h1 className="text-2xl font-bold tracking-tight">
+            {t("Dashboard")}
+          </h1>
           <p className="text-xs text-zinc-500">
-            {t("Daily sales, stock alerts, and store team shortcuts")}
+            {t("Outlet")} #{user?.outlet_id ?? 1} — {t("Daily sales, stock alerts, and store team shortcuts")}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -42,7 +42,7 @@ export function OutletManagerDashboardView() {
         </div>
       </div>
 
-      <AdminDashboardView />
+      <AdminDashboardView hideHeader />
     </div>
   );
 }

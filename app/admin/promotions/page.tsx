@@ -273,7 +273,7 @@ export default function AdminPromotionsPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Discounts & Promotions"
+        title="Promotions"
         subtitle="Manage promo codes, percentage discounts, and minimum spend rules"
         actions={
           <>

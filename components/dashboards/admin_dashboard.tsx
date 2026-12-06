@@ -14,6 +14,7 @@ import {
 import { useAuth } from "@/components/AuthProvider";
 import { usePreferences } from "@/components/PreferencesProvider";
 import { StatusBadge } from "@/components/StatusBadge";
+import { StaffLeaderboardWidget } from "@/components/dashboards/StaffLeaderboardWidget";
 import { useToast } from "@/components/ToastProvider";
 import {
   getDashboardCharts,
@@ -34,7 +35,13 @@ export function formatMoney(value: number | string | undefined) {
   })}`;
 }
 
-export function AdminDashboardView({ outletIdOverride }: { outletIdOverride?: number }) {
+export function AdminDashboardView({
+  outletIdOverride,
+  hideHeader = false,
+}: {
+  outletIdOverride?: number;
+  hideHeader?: boolean;
+}) {
   const { user } = useAuth();
   const { t } = usePreferences();
   const { showToast } = useToast();
@@ -155,12 +162,14 @@ export function AdminDashboardView({ outletIdOverride }: { outletIdOverride?: nu
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">{t("Admin Dashboard")}</h1>
-        <p className="text-sm text-zinc-500">
-          {t("Outlet")} #{outletId} — {t("sales, inventory, and financial overview")}
-        </p>
-      </div>
+      {!hideHeader && (
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">{t("Dashboard")}</h1>
+          <p className="text-sm text-zinc-500">
+            {t("Outlet")} #{outletId} — {t("sales, inventory, and financial overview")}
+          </p>
+        </div>
+      )}
 
       {/* KPI Grid */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -339,6 +348,8 @@ export function AdminDashboardView({ outletIdOverride }: { outletIdOverride?: nu
           </div>
         </div>
       </div>
+
+      <StaffLeaderboardWidget outletId={outletId} />
     </div>
   );
 }

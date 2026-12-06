@@ -509,13 +509,73 @@ export interface PromoEvaluation {
 }
 
 export interface SystemSettings {
+  // Business & Store Profile
   store_name: string;
-  tax_rate: string;
+  store_legal_name?: string;
+  store_phone?: string;
+  store_email?: string;
+  store_address?: string;
+  store_website?: string;
+  tax_id?: string;
+  store_logo_url?: string;
+  timezone?: string;
+  date_format?: "DD/MM/YYYY" | "MM/DD/YYYY" | "YYYY-MM-DD";
+
+  // Currency & Tax
+  default_currency?: "USD" | "KHR";
+  dual_currency_display?: "0" | "1";
   khr_exchange_rate: string;
-  loyalty_earn_rate: string;
-  loyalty_redeem_rate: string;
+  khr_rounding?: "1" | "100" | "500";
+  tax_rate: string;
+  tax_mode?: "exclusive" | "inclusive";
+  tax_label?: string;
+
+  // Payment Methods
+  enable_cash?: "0" | "1";
+  enable_khqr?: "0" | "1";
+  enable_aba_payway?: "0" | "1";
+  enable_split_payment?: "0" | "1";
+  khqr_merchant_name?: string;
+  khqr_account_id?: string;
+  khqr_qr_image_url?: string;
+  cash_quick_amounts?: string;
+
+  // Receipt & Printer
+  receipt_paper_size?: "80mm" | "58mm";
+  receipt_prefix?: string;
+  receipt_auto_print?: "0" | "1";
+  receipt_copies?: string;
+  receipt_show_logo?: "0" | "1";
+  receipt_show_tax_id?: "0" | "1";
+  receipt_show_cashier?: "0" | "1";
+  receipt_show_customer?: "0" | "1";
+  receipt_show_khr?: "0" | "1";
+  receipt_show_barcode?: "0" | "1";
   receipt_header: string;
   receipt_footer: string;
+
+  // POS & Shift Rules
+  require_open_shift?: "0" | "1";
+  blind_close_shift?: "0" | "1";
+  allow_negative_stock?: "0" | "1";
+  pin_required_discount?: "0" | "1";
+  pin_required_void?: "0" | "1";
+  pin_required_refund?: "0" | "1";
+  max_cashier_discount_pct?: string;
+
+  // Inventory & PO
+  low_stock_threshold?: string;
+  expiry_alert_days?: string;
+  po_prefix?: string;
+
+  // Loyalty Program
+  loyalty_enabled?: "0" | "1";
+  loyalty_earn_rate: string;
+  loyalty_redeem_rate: string;
+  loyalty_min_redeem_points?: string;
+  loyalty_max_redeem_pct?: string;
+
+  // Appearance & Localization
   language?: "en" | "km";
   background_color?: string;
 }
@@ -554,4 +614,82 @@ export interface CustomerOrder {
   total_amount: string | number;
   notes: string | null;
   created_at: string;
+}
+
+export interface ProductBatch {
+  id: number;
+  outlet_id: number;
+  outlet_name?: string | null;
+  product_id: number;
+  product_name?: string;
+  sku?: string;
+  batch_number: string;
+  lot_number?: string | null;
+  serial_number?: string | null;
+  quantity: number;
+  unit_cost: string | number;
+  manufactured_date?: string | null;
+  expiry_date?: string | null;
+  status: "active" | "depleted" | "expired" | "recalled";
+  notes?: string | null;
+  created_at: string;
+}
+
+export interface GiftCard {
+  id: number;
+  code: string;
+  customer_id?: number | null;
+  customer_name?: string | null;
+  initial_balance: string | number;
+  current_balance: string | number;
+  currency: "USD" | "KHR";
+  status: "active" | "depleted" | "disabled" | "expired";
+  expires_at?: string | null;
+  created_at: string;
+}
+
+export interface EmvTransaction {
+  id: number;
+  reference: string;
+  amount: string | number;
+  currency: string;
+  entry_mode: "chip" | "contactless" | "swipe";
+  card_brand: string;
+  card_last4: string;
+  auth_code?: string | null;
+  p2pe_token?: string | null;
+  status: "pending" | "approved" | "declined" | "cancelled";
+  decline_reason?: string | null;
+  created_at: string;
+}
+
+export interface StaffLeader {
+  rank: number;
+  user_id: number;
+  name: string;
+  role: string;
+  orders_count: number;
+  total_sales: number;
+  avg_ticket: number;
+  badges: string[];
+}
+
+export interface OfflineSalePayload {
+  outlet_id: number;
+  register_id: number;
+  shift_id?: number | null;
+  idempotency_key: string;
+  items: Array<{ product_id: number; variant_id?: number | null; quantity: number }>;
+  tender_type: string;
+  payments?: Array<{
+    tender_type: "cash" | "khqr" | "aba_payway" | "card" | "gift_card";
+    amount: number;
+  }>;
+  currency?: "USD" | "KHR";
+  tax_total?: number;
+  discount_total?: number;
+  customer_id?: number;
+  redeem_points?: number;
+  gift_card_code?: string;
+  emv_reference?: string;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { usePathname } from "next/navigation";
 import { FiDownload, FiEdit2, FiPlus, FiTrash2, FiUserX } from "react-icons/fi";
 import { useToast } from "@/components/ToastProvider";
 import { Button, DataTable, ImportExportBar, Input, Modal, PageHeader, Select, StatusBadge, TableToolbar, Textarea, type Column } from "@/components/ui";
@@ -9,7 +10,9 @@ import { exportToExcel } from "@/lib/spreadsheet";
 import type { Department, Employee, Outlet } from "@/lib/types";
 
 export default function AdminEmployeesPage() {
+  const pathname = usePathname();
   const { showToast } = useToast();
+  const pageTitle = pathname === "/admin/employees" ? "HRM & Staff" : "HRM & Employees";
   const [tab, setTab] = useState<"employees" | "departments">("employees");
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -228,7 +231,7 @@ export default function AdminEmployeesPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="HRM & Staff"
+        title={pageTitle}
         subtitle="Manage store employees and departments"
         actions={
           <>

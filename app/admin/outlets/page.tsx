@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { usePathname } from "next/navigation";
 import { FiDownload, FiEdit2, FiPlus, FiTrash2 } from "react-icons/fi";
 import { useToast } from "@/components/ToastProvider";
 import { Button, DataTable, Input, Modal, PageHeader, Select, StatusBadge, TableToolbar, type Column } from "@/components/ui";
@@ -9,7 +10,9 @@ import { exportToExcel } from "@/lib/spreadsheet";
 import type { Outlet } from "@/lib/types";
 
 export default function AdminOutletsPage() {
+  const pathname = usePathname();
   const { showToast } = useToast();
+  const pageTitle = pathname === "/admin/outlets" ? "Outlets" : "Outlets / Stores";
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -141,7 +144,7 @@ export default function AdminOutletsPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Outlets / Stores"
+        title={pageTitle}
         subtitle="Manage store branches, registers, and receipt branding"
         actions={<Button onClick={openCreate}><FiPlus className="h-4 w-4" /><span>Add Outlet</span></Button>}
       />
