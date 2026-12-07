@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { FiDownload, FiEdit2, FiPlus, FiTrash2 } from "react-icons/fi";
+import { FiCreditCard, FiDollarSign, FiDownload, FiEdit2, FiPlus, FiTrash2 } from "react-icons/fi";
 import { usePreferences } from "@/components/PreferencesProvider";
 import { useToast } from "@/components/ToastProvider";
 import {
@@ -18,20 +18,29 @@ import {
   type Column,
 } from "@/components/ui";
 import {
+  createGiftCard,
   createPromotion,
+  deleteGiftCard,
   deletePromotion,
   getCategories,
+  getCustomers,
+  getGiftCards,
   getProducts,
   getPromotions,
+  topupGiftCard,
+  updateGiftCard,
   updatePromotion,
 } from "@/lib/api";
 import { exportToExcel } from "@/lib/spreadsheet";
-import type { Category, Product, Promotion, PromotionScope, PromotionType } from "@/lib/types";
+import type { Category, Customer, GiftCard, Product, Promotion, PromotionScope, PromotionType } from "@/lib/types";
 
 export default function AdminPromotionsPage() {
   const { t } = usePreferences();
   const { showToast } = useToast();
+  const [tab, setTab] = useState<"promotions" | "gift_cards">("promotions");
   const [promotions, setPromotions] = useState<Promotion[]>([]);
+  const [giftCards, setGiftCards] = useState<GiftCard[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [search, setSearch] = useState("");
@@ -59,15 +68,32 @@ export default function AdminPromotionsPage() {
   const [endsAt, setEndsAt] = useState("");
   const [saving, setSaving] = useState(false);
 
+  const [gcModalOpen, setGcModalOpen] = useState(false);
+  const [editingGc, setEditingGc] = useState<GiftCard | null>(null);
+  const [gcCode, setGcCode] = useState("");
+  const [gcCustomerId, setGcCustomerId] = useState("");
+  const [gcInitialBalance, setGcInitialBalance] = useState("25");
+  const [gcCurrency, setGcCurrency] = useState<"USD" | "KHR">("USD");
+  const [gcStatus, setGcStatus] = useState<"active" | "inactive" | "disabled" | "expired" | "depleted">("active");
+  const [gcExpiresAt, setGcExpiresAt] = useState("");
+
+  const [topupTarget, setTopupTarget] = useState<GiftCard | null>(null);
+  const [topupAmount, setTopupAmount] = useState("10");
+  const [topupNotes, setTopupNotes] = useState("");
+
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [res, prodRes, catRes] = await Promise.all([
+      const [res, gcRes, custRes, prodRes, catRes] = await Promise.all([
         getPromotions(search || undefined),
+        getGiftCards(search || undefined).catch(() => ({ data: [] as GiftCard[] })),
+        getCustomers().catch(() => ({ data: [] as Customer[] })),
         getProducts().catch(() => ({ data: [] as Product[] })),
         getCategories().catch(() => ({ data: [] as Category[] })),
       ]);
       setPromotions(res.data);
+      setGiftCards(gcRes.data);
+      setCustomers(custRes.data);
       setProducts(prodRes.data);
       setCategories(catRes.data);
     } catch (err) {
@@ -125,6 +151,92 @@ export default function AdminPromotionsPage() {
     setModalOpen(true);
   }
 
+  function openCreateGiftCard() {
+    setEditingGc(null);
+    setGcCode("");
+    setGcCustomerId("");
+    setGcInitialBalance("25");
+    setGcCurrency("USD");
+    setGcStatus("active");
+    setGcExpiresAt("");
+    setGcModalOpen(true);
+  }
+
+  function openEditGiftCard(gc: GiftCard) {
+    setEditingGc(gc);
+    setGcCode(gc.code);
+    setGcCustomerId(gc.customer_id ? String(gc.customer_id) : "");
+    setGcInitialBalance(String(gc.initial_balance));
+    setGcCurrency(gc.currency);
+    setGcStatus(gc.status);
+    setGcExpiresAt(gc.expires_at ? gc.expires_at.slice(0, 10) : "");
+    setGcModalOpen(true);
+  }
+
+  async function handleSaveGiftCard(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      if (editingGc) {
+        await updateGiftCard(editingGc.id, {
+          customer_id: gcCustomerId ? Number(gcCustomerId) : null,
+          status: gcStatus,
+          currency: gcCurrency,
+          expires_at: gcExpiresAt || null,
+        });
+        showToast(`Gift card ${editingGc.code} updated.`, "success");
+      } else {
+        await createGiftCard({
+          code: gcCode.trim() || undefined,
+          customer_id: gcCustomerId ? Number(gcCustomerId) : null,
+          initial_balance: Number(gcInitialBalance) || 1,
+          currency: gcCurrency,
+          expires_at: gcExpiresAt || undefined,
+        });
+        showToast("Gift card issued.", "success");
+      }
+      setGcModalOpen(false);
+      setEditingGc(null);
+      loadData();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to save gift card.", "error");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDeleteGiftCard(gc: GiftCard) {
+    if (!window.confirm(`Delete gift card ${gc.code}?`)) return;
+    try {
+      await deleteGiftCard(gc.id);
+      showToast(`Gift card ${gc.code} deleted.`, "info");
+      loadData();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to delete gift card.", "error");
+    }
+  }
+
+  async function handleTopupGiftCard(e: FormEvent) {
+    e.preventDefault();
+    if (!topupTarget) return;
+    setSaving(true);
+    try {
+      await topupGiftCard(topupTarget.id, {
+        amount: Number(topupAmount),
+        notes: topupNotes || undefined,
+      });
+      showToast(`Topped up ${topupTarget.code}.`, "success");
+      setTopupTarget(null);
+      setTopupAmount("10");
+      setTopupNotes("");
+      loadData();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to top up gift card.", "error");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -173,17 +285,54 @@ export default function AdminPromotionsPage() {
 
   const columns: Column<Promotion>[] = [
     {
+      key: "id",
+      header: "ID",
+      sticky: "left",
+      stickyWidth: 72,
+      sortValue: (p) => p.id,
+      render: (p) => <span className="font-mono text-xs text-zinc-500">#{p.id}</span>,
+    },
+    {
       key: "name",
       header: "Name",
+      sticky: "left",
+      stickyWidth: 210,
       sortValue: (p) => p.name,
       render: (p) => (
         <div>
-          <span className="font-medium">{p.name}</span>
+          <span className="font-semibold text-zinc-900 dark:text-zinc-100">{p.name}</span>
           {p.event_name && (
             <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">
               {p.event_name}
             </span>
           )}
+        </div>
+      ),
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      sticky: "left",
+      stickyWidth: 110,
+      render: (p) => (
+        <div className="inline-flex gap-1.5">
+          <Button variant="secondary" size="sm" onClick={() => openEdit(p)} aria-label={`Edit ${p.name}`} title="Edit">
+            <FiEdit2 className="h-3.5 w-3.5" />
+          </Button>
+          <Button
+            variant="danger"
+            size="sm"
+            onClick={async () => {
+              if (!confirm(`Delete ${p.name}?`)) return;
+              await deletePromotion(p.id);
+              showToast("Promotion deleted.", "info");
+              loadData();
+            }}
+            aria-label={`Delete ${p.name}`}
+            title="Delete"
+          >
+            <FiTrash2 className="h-3.5 w-3.5" />
+          </Button>
         </div>
       ),
     },
@@ -197,6 +346,12 @@ export default function AdminPromotionsPage() {
         ) : (
           <span className="font-mono text-xs font-semibold">{p.code ?? "—"}</span>
         ),
+    },
+    {
+      key: "type",
+      header: "Type",
+      sortValue: (p) => p.type,
+      render: (p) => <span className="text-xs uppercase text-zinc-500">{p.type}</span>,
     },
     {
       key: "scope",
@@ -232,6 +387,18 @@ export default function AdminPromotionsPage() {
       render: (p) => <span className="font-mono">${Number(p.min_spend).toFixed(2)}</span>,
     },
     {
+      key: "starts_at",
+      header: "Starts At",
+      sortValue: (p) => p.starts_at ?? "",
+      render: (p) => <span className="font-mono text-xs text-zinc-500">{p.starts_at ? p.starts_at.slice(0, 10) : "—"}</span>,
+    },
+    {
+      key: "ends_at",
+      header: "Ends At",
+      sortValue: (p) => p.ends_at ?? "",
+      render: (p) => <span className="font-mono text-xs text-zinc-500">{p.ends_at ? p.ends_at.slice(0, 10) : "—"}</span>,
+    },
+    {
       key: "status",
       header: "Status",
       sortValue: (p) => (p.is_active ? 1 : 0),
@@ -242,30 +409,56 @@ export default function AdminPromotionsPage() {
         />
       ),
     },
+  ];
+
+  const filteredGiftCards = statusFilter
+    ? giftCards.filter((gc) => gc.status === statusFilter)
+    : giftCards;
+
+  const giftCardCols: Column<GiftCard>[] = [
+    { key: "code", header: "Card Code", sticky: "left", stickyWidth: 150, sortValue: (gc) => gc.code, render: (gc) => <span className="font-mono text-xs font-semibold text-zinc-900 dark:text-zinc-100">{gc.code}</span> },
     {
       key: "actions",
       header: "Actions",
-      align: "right",
-      render: (p) => (
+      sticky: "left",
+      stickyWidth: 140,
+      render: (gc) => (
         <div className="inline-flex gap-1.5">
-          <Button variant="secondary" size="sm" onClick={() => openEdit(p)} aria-label={`Edit ${p.name}`} title="Edit">
+          <Button
+            variant="success"
+            size="sm"
+            onClick={() => {
+              setTopupTarget(gc);
+              setTopupAmount("10");
+              setTopupNotes("");
+            }}
+            aria-label={`Top up ${gc.code}`}
+            title="Top Up Balance"
+          >
+            <FiDollarSign className="h-3.5 w-3.5" />
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => openEditGiftCard(gc)} aria-label={`Edit ${gc.code}`} title="Edit Gift Card">
             <FiEdit2 className="h-3.5 w-3.5" />
           </Button>
-          <Button
-            variant="danger"
-            size="sm"
-            onClick={async () => {
-              if (!confirm(`Delete ${p.name}?`)) return;
-              await deletePromotion(p.id);
-              showToast("Promotion deleted.", "info");
-              loadData();
-            }}
-            aria-label={`Delete ${p.name}`}
-            title="Delete"
-          >
+          <Button variant="danger" size="sm" onClick={() => handleDeleteGiftCard(gc)} aria-label={`Delete ${gc.code}`} title="Delete Gift Card">
             <FiTrash2 className="h-3.5 w-3.5" />
           </Button>
         </div>
+      ),
+    },
+    { key: "customer", header: "Customer", sortValue: (gc) => gc.customer_name ?? "", render: (gc) => <span>{gc.customer_name ?? "Unassigned"}</span> },
+    { key: "initial", header: "Initial", align: "right", sortValue: (gc) => Number(gc.initial_balance), render: (gc) => <span className="font-mono text-zinc-500">{gc.currency === "KHR" ? "៛" : "$"}{Number(gc.initial_balance).toFixed(2)}</span> },
+    { key: "balance", header: "Balance", align: "right", sortValue: (gc) => Number(gc.current_balance), render: (gc) => <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">{gc.currency === "KHR" ? "៛" : "$"}{Number(gc.current_balance).toFixed(2)}</span> },
+    { key: "expires", header: "Expires", sortValue: (gc) => gc.expires_at ?? "", render: (gc) => <span className="font-mono text-xs text-zinc-500">{gc.expires_at ? gc.expires_at.slice(0, 10) : "Never"}</span> },
+    {
+      key: "status",
+      header: "Status",
+      sortValue: (gc) => gc.status,
+      render: (gc) => (
+        <StatusBadge
+          label={gc.status}
+          tone={gc.status === "active" ? "success" : gc.status === "depleted" ? "warning" : "danger"}
+        />
       ),
     },
   ];
@@ -273,53 +466,122 @@ export default function AdminPromotionsPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Promotions"
-        subtitle="Manage promo codes, percentage discounts, and minimum spend rules"
+        title="Promotions & Gift Cards"
+        subtitle="Manage promo codes, discounts, and store gift cards"
         actions={
           <>
             <ImportExportBar
-              filename="promotions"
+              filename={tab === "promotions" ? "promotions" : "gift_cards"}
               exportRows={() =>
-                filteredPromotions.map((p) => ({
-                  name: p.name,
-                  code: p.code,
-                  type: p.type,
-                  value: Number(p.value),
-                  min_spend: Number(p.min_spend),
-                  is_active: p.is_active ? "Active" : "Inactive",
-                }))
+                tab === "promotions"
+                  ? filteredPromotions.map((p) => ({
+                      name: p.name,
+                      code: p.code,
+                      type: p.type,
+                      value: Number(p.value),
+                      min_spend: Number(p.min_spend),
+                      is_active: p.is_active ? "Active" : "Inactive",
+                    }))
+                  : filteredGiftCards.map((gc) => ({
+                      code: gc.code,
+                      customer: gc.customer_name ?? "",
+                      initial_balance: Number(gc.initial_balance),
+                      current_balance: Number(gc.current_balance),
+                      currency: gc.currency,
+                      status: gc.status,
+                      expires_at: gc.expires_at ?? "",
+                    }))
               }
             />
-            <Button onClick={openCreate}>
-              <FiPlus className="h-4 w-4" />
-              <span>Add Promo</span>
-            </Button>
+            {tab === "promotions" ? (
+              <Button onClick={openCreate}>
+                <FiPlus className="h-4 w-4" />
+                <span>Add Promo</span>
+              </Button>
+            ) : (
+              <Button onClick={openCreateGiftCard}>
+                <FiCreditCard className="h-4 w-4" />
+                <span>Issue Gift Card</span>
+              </Button>
+            )}
           </>
         }
       />
 
-      <TableToolbar
-        search={search}
-        onSearchChange={setSearch}
-        searchPlaceholder="Search name or code..."
-        activeFilterCount={statusFilter ? 1 : 0}
-        onClearFilters={() => setStatusFilter("")}
-        filterContent={
-          <Select label="Status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-            <option value="">All Statuses</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-          </Select>
-        }
-        sortOptions={columns.filter((c) => c.sortValue).map((c) => ({ key: c.key, label: c.header }))}
-        sortKey={sortKey}
-        sortDir={sortDir}
-        onSortChange={(k, d) => {
-          setSortKey(k);
-          setSortDir(d);
-        }}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex gap-2">
+          <Button
+            variant={tab === "promotions" ? "primary" : "secondary"}
+            onClick={() => {
+              setTab("promotions");
+              setStatusFilter("");
+              setSortKey(null);
+            }}
+          >
+            {t("Promotions")} ({promotions.length})
+          </Button>
+          <Button
+            variant={tab === "gift_cards" ? "primary" : "secondary"}
+            onClick={() => {
+              setTab("gift_cards");
+              setStatusFilter("");
+              setSortKey(null);
+            }}
+          >
+            {t("Gift Cards")} ({giftCards.length})
+          </Button>
+        </div>
 
+        <TableToolbar
+          search={search}
+          onSearchChange={setSearch}
+          searchPlaceholder={tab === "promotions" ? "Search name or code..." : "Search card code or customer..."}
+          activeFilterCount={statusFilter ? 1 : 0}
+          onClearFilters={() => setStatusFilter("")}
+          filterContent={
+            tab === "promotions" ? (
+              <Select label="Status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                <option value="">All Statuses</option>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+              </Select>
+            ) : (
+              <Select label="Card Status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                <option value="">All Statuses</option>
+                <option value="active">Active</option>
+                <option value="depleted">Depleted</option>
+                <option value="inactive">Inactive</option>
+                <option value="expired">Expired</option>
+              </Select>
+            )
+          }
+          sortOptions={(tab === "promotions" ? columns : giftCardCols)
+            .filter((c) => c.sortValue)
+            .map((c) => ({ key: c.key, label: c.header }))}
+          sortKey={sortKey}
+          sortDir={sortDir}
+          onSortChange={(k, d) => {
+            setSortKey(k);
+            setSortDir(d);
+          }}
+        />
+      </div>
+
+      {tab === "gift_cards" ? (
+        <DataTable
+          columns={giftCardCols}
+          data={filteredGiftCards}
+          rowKey={(gc) => gc.id}
+          loading={loading}
+          emptyMessage="No gift cards issued yet."
+          sortKey={sortKey}
+          sortDir={sortDir}
+          onSortChange={(k, d) => {
+            setSortKey(k);
+            setSortDir(d);
+          }}
+        />
+      ) : (
       <DataTable
         columns={columns}
         data={filteredPromotions}
@@ -372,6 +634,7 @@ export default function AdminPromotionsPage() {
           </>
         )}
       />
+      )}
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? "Edit Promotion" : "Add Promotion"} maxWidthClass="max-w-xl">
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
@@ -486,6 +749,107 @@ export default function AdminPromotionsPage() {
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button>
             <Button type="submit" disabled={saving}>{saving ? "Saving..." : "Save"}</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={gcModalOpen}
+        onClose={() => {
+          setGcModalOpen(false);
+          setEditingGc(null);
+        }}
+        title={editingGc ? `Edit Gift Card ${editingGc.code}` : "Issue Gift Card"}
+      >
+        <form onSubmit={handleSaveGiftCard} className="flex flex-col gap-4">
+          {!editingGc && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Input
+                label="Card Code (optional, auto-generated)"
+                placeholder="GC-XXXX"
+                value={gcCode}
+                onChange={(e) => setGcCode(e.target.value.toUpperCase())}
+              />
+              <Input
+                label="Initial Balance"
+                type="number"
+                step="0.01"
+                min="1"
+                required
+                value={gcInitialBalance}
+                onChange={(e) => setGcInitialBalance(e.target.value)}
+              />
+            </div>
+          )}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Select label="Customer (optional)" value={gcCustomerId} onChange={(e) => setGcCustomerId(e.target.value)}>
+              <option value="">Unassigned</option>
+              {customers.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </Select>
+            <Select label="Currency" value={gcCurrency} onChange={(e) => setGcCurrency(e.target.value as "USD" | "KHR")}>
+              <option value="USD">USD ($)</option>
+              <option value="KHR">KHR (៛)</option>
+            </Select>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Input label="Expiry Date (optional)" type="date" value={gcExpiresAt} onChange={(e) => setGcExpiresAt(e.target.value)} />
+            {editingGc && (
+              <Select
+                label="Status"
+                value={gcStatus}
+                onChange={(e) => setGcStatus(e.target.value as "active" | "inactive" | "disabled" | "expired" | "depleted")}
+              >
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+                <option value="disabled">Disabled</option>
+                <option value="expired">Expired</option>
+                <option value="depleted">Depleted</option>
+              </Select>
+            )}
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setGcModalOpen(false);
+                setEditingGc(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? "Saving..." : editingGc ? "Save Changes" : "Issue Card"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(topupTarget)}
+        onClose={() => setTopupTarget(null)}
+        title={`Top Up ${topupTarget?.code ?? ""}`}
+        maxWidthClass="max-w-sm"
+      >
+        <form onSubmit={handleTopupGiftCard} className="flex flex-col gap-4">
+          <Input
+            label="Top-Up Amount"
+            type="number"
+            step="0.01"
+            min="0.01"
+            required
+            value={topupAmount}
+            onChange={(e) => setTopupAmount(e.target.value)}
+          />
+          <Input
+            label="Notes (optional)"
+            value={topupNotes}
+            onChange={(e) => setTopupNotes(e.target.value)}
+          />
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setTopupTarget(null)}>Cancel</Button>
+            <Button type="submit" disabled={saving}>{saving ? "Topping up..." : "Confirm Top Up"}</Button>
           </div>
         </form>
       </Modal>

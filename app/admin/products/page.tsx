@@ -200,16 +200,13 @@ export default function AdminProductsPage() {
   });
 
   const columns: Column<Product>[] = [
-    { key: "name", header: "Product", sortValue: (p) => p.name, render: (p) => <span className="font-medium">{p.name}</span> },
-    { key: "sku", header: "SKU", sortValue: (p) => p.sku, render: (p) => <span className="font-mono text-xs text-zinc-500">{p.sku}</span> },
-    { key: "category", header: "Category", sortValue: (p) => p.category ?? "", render: (p) => <span className="text-zinc-500">{p.category ?? "—"}</span> },
-    { key: "cost", header: "Cost", align: "right", sortValue: (p) => Number(p.cost_price), render: (p) => <span className="font-mono">${Number(p.cost_price).toFixed(2)}</span> },
-    { key: "price", header: "Price", align: "right", sortValue: (p) => Number(p.price), render: (p) => <span className="font-mono font-semibold">${Number(p.price).toFixed(2)}</span> },
-    { key: "stock", header: "Stock", align: "right", sortValue: (p) => Number(p.stock_on_hand ?? 0), render: (p) => <span className="font-mono">{Number(p.stock_on_hand ?? 0)}</span> },
+    { key: "id", header: "ID", sticky: "left", stickyWidth: 72, sortValue: (p) => p.id, render: (p) => <span className="font-mono text-xs text-zinc-500">#{p.id}</span> },
+    { key: "name", header: "Product", sticky: "left", stickyWidth: 200, sortValue: (p) => p.name, render: (p) => <span className="font-semibold text-zinc-900 dark:text-zinc-100">{p.name}</span> },
     {
       key: "actions",
       header: "Actions",
-      align: "right",
+      sticky: "left",
+      stickyWidth: 140,
       render: (p) => (
         <div className="inline-flex gap-1.5">
           <Button variant="secondary" size="sm" onClick={() => handleViewDetail(p.id)} aria-label={`View ${p.name}`} title="View Details">
@@ -224,6 +221,15 @@ export default function AdminProductsPage() {
         </div>
       ),
     },
+    { key: "sku", header: "SKU", sortValue: (p) => p.sku, render: (p) => <span className="font-mono text-xs text-zinc-500">{p.sku}</span> },
+    { key: "barcode", header: "Barcode", sortValue: (p) => p.barcode ?? "", render: (p) => <span className="font-mono text-xs text-zinc-500">{p.barcode ?? "—"}</span> },
+    { key: "category", header: "Category", sortValue: (p) => p.category ?? "", render: (p) => <span className="text-zinc-500">{p.category ?? "—"}</span> },
+    { key: "cost", header: "Cost", align: "right", sortValue: (p) => Number(p.cost_price), render: (p) => <span className="font-mono">${Number(p.cost_price).toFixed(2)}</span> },
+    { key: "price", header: "Price", align: "right", sortValue: (p) => Number(p.price), render: (p) => <span className="font-mono font-semibold">${Number(p.price).toFixed(2)}</span> },
+    { key: "stock", header: "Stock", align: "right", sortValue: (p) => Number(p.stock_on_hand ?? 0), render: (p) => <span className="font-mono">{Number(p.stock_on_hand ?? 0)}</span> },
+    { key: "reorder", header: "Min Reorder", align: "right", sortValue: (p) => p.min_reorder_point ?? 0, render: (p) => <span className="font-mono text-xs text-zinc-500">{p.min_reorder_point ?? "—"}</span> },
+    { key: "expiry", header: "Expiry Date", sortValue: (p) => p.expiry_date ?? "", render: (p) => <span className="font-mono text-xs text-zinc-500">{p.expiry_date ?? "—"}</span> },
+    { key: "description", header: "Description", render: (p) => <span className="inline-block max-w-[240px] truncate text-xs text-zinc-500">{p.description || "—"}</span> },
   ];
 
   return (

@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { FiCheck, FiDownload, FiEye, FiPlus, FiTrash2 } from "react-icons/fi";
+import { FiCheck, FiDownload, FiEdit2, FiEye, FiPlus, FiTrash2, FiX } from "react-icons/fi";
 import { useAuth } from "@/components/AuthProvider";
 import { useToast } from "@/components/ToastProvider";
 import {
@@ -18,11 +18,14 @@ import {
 } from "@/components/ui";
 import {
   createPurchaseOrder,
+  deletePurchaseOrder,
   getProducts,
   getPurchaseOrder,
   getPurchaseOrders,
   getSuppliers,
   receivePurchaseOrder,
+  updatePurchaseOrder,
+  updatePurchaseOrderStatus,
 } from "@/lib/api";
 import { exportToExcel } from "@/lib/spreadsheet";
 import type { Product, PurchaseOrder, PurchaseOrderItem, Supplier } from "@/lib/types";
@@ -42,6 +45,8 @@ export default function AdminPurchaseOrdersPage() {
   const [loading, setLoading] = useState(true);
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingPo, setEditingPo] = useState<PurchaseOrder | null>(null);
+  const [poStatus, setPoStatus] = useState<"draft" | "ordered" | "cancelled">("ordered");
   const [supplierId, setSupplierId] = useState("");
   const [expectedDate, setExpectedDate] = useState("");
   const [notes, setNotes] = useState("");
@@ -86,6 +91,8 @@ export default function AdminPurchaseOrdersPage() {
   }, [loadData]);
 
   function openCreate() {
+    setEditingPo(null);
+    setPoStatus("ordered");
     setSupplierId(suppliers[0] ? String(suppliers[0].id) : "");
     setExpectedDate("");
     setNotes("");
@@ -99,38 +106,121 @@ export default function AdminPurchaseOrdersPage() {
     setCreateOpen(true);
   }
 
-  async function handleCreate(e: FormEvent) {
+  async function openEdit(po: PurchaseOrder) {
+    try {
+      const res = await getPurchaseOrder(po.id);
+      const { order, items } = res.data;
+      setEditingPo(order);
+      setPoStatus(
+        order.status === "draft" || order.status === "cancelled" ? order.status : "ordered"
+      );
+      setSupplierId(order.supplier_id ? String(order.supplier_id) : "");
+      setExpectedDate(order.expected_date ? order.expected_date.slice(0, 10) : "");
+      setNotes(order.notes ?? "");
+      setDraftItems(
+        items.length > 0
+          ? items.map((i) => ({
+              product_id: String(i.product_id),
+              quantity: String(i.quantity_ordered),
+              unit_cost: String(i.unit_cost),
+            }))
+          : [
+              {
+                product_id: products[0] ? String(products[0].id) : "",
+                quantity: "10",
+                unit_cost: products[0] ? String(products[0].cost_price ?? 1) : "1.00",
+              },
+            ]
+      );
+      setCreateOpen(true);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Failed to load purchase order for editing.",
+        "error"
+      );
+    }
+  }
+
+  async function handleSavePo(e: FormEvent) {
     e.preventDefault();
     if (!supplierId) {
       showToast("Please select a supplier.", "error");
       return;
     }
+    const items = draftItems
+      .filter((i) => i.product_id)
+      .map((i) => ({
+        product_id: Number(i.product_id),
+        quantity: Number(i.quantity) || 1,
+        unit_cost: Number(i.unit_cost) || 0,
+      }));
+    if (items.length === 0) {
+      showToast("Add at least one order item.", "error");
+      return;
+    }
     setSaving(true);
     try {
-      await createPurchaseOrder({
-        outlet_id: outletId,
-        supplier_id: Number(supplierId),
-        status: "ordered",
-        expected_date: expectedDate || undefined,
-        notes: notes || undefined,
-        items: draftItems
-          .filter((i) => i.product_id)
-          .map((i) => ({
-            product_id: Number(i.product_id),
-            quantity: Number(i.quantity) || 1,
-            unit_cost: Number(i.unit_cost) || 0,
-          })),
-      });
-      showToast("Purchase order created.", "success");
+      if (editingPo) {
+        await updatePurchaseOrder(editingPo.id, {
+          outlet_id: outletId,
+          supplier_id: Number(supplierId),
+          status: poStatus,
+          expected_date: expectedDate || null,
+          notes: notes || null,
+          items,
+        });
+        showToast(`Purchase order ${editingPo.po_number} updated.`, "success");
+      } else {
+        await createPurchaseOrder({
+          outlet_id: outletId,
+          supplier_id: Number(supplierId),
+          status: poStatus === "draft" ? "draft" : "ordered",
+          expected_date: expectedDate || undefined,
+          notes: notes || undefined,
+          items,
+        });
+        showToast("Purchase order created.", "success");
+      }
       setCreateOpen(false);
+      setEditingPo(null);
       loadData();
     } catch (err) {
       showToast(
-        err instanceof Error ? err.message : "Failed to create purchase order.",
+        err instanceof Error ? err.message : "Failed to save purchase order.",
         "error"
       );
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleDeletePo(po: PurchaseOrder) {
+    if (!window.confirm(`Delete purchase order ${po.po_number}?`)) return;
+    try {
+      await deletePurchaseOrder(po.id);
+      showToast(`Purchase order ${po.po_number} deleted.`, "success");
+      if (detail?.order.id === po.id) setDetail(null);
+      loadData();
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Failed to delete purchase order.",
+        "error"
+      );
+    }
+  }
+
+  async function handleCancelPo(po: PurchaseOrder) {
+    if (!window.confirm(`Cancel purchase order ${po.po_number}?`)) return;
+    try {
+      const res = await updatePurchaseOrderStatus(po.id, "cancelled");
+      showToast(res.message, "success");
+      setDetail(null);
+      loadData();
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Failed to cancel purchase order.",
+        "error"
+      );
     }
   }
 
@@ -164,20 +254,85 @@ export default function AdminPurchaseOrdersPage() {
     {
       key: "po",
       header: "PO #",
+      sticky: "left",
+      stickyWidth: 145,
       sortValue: (o) => o.po_number,
-      render: (o) => <span className="font-mono text-xs font-semibold">{o.po_number}</span>,
+      render: (o) => <span className="font-mono text-xs font-semibold text-zinc-900 dark:text-zinc-100">{o.po_number}</span>,
     },
     {
       key: "supplier",
       header: "Supplier",
+      sticky: "left",
+      stickyWidth: 180,
       sortValue: (o) => o.supplier_name ?? "",
-      render: (o) => <span className="font-medium">{o.supplier_name ?? "—"}</span>,
+      render: (o) => <span className="font-semibold text-zinc-900 dark:text-zinc-100">{o.supplier_name ?? "—"}</span>,
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      sticky: "left",
+      stickyWidth: 165,
+      render: (o) => {
+        const canEditOrDelete = o.status === "draft" || o.status === "ordered" || o.status === "cancelled";
+        return (
+          <div className="inline-flex gap-1.5">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => openDetail(o.id)}
+              aria-label={`View ${o.po_number}`}
+              title="View PO"
+            >
+              <FiEye className="h-3.5 w-3.5" />
+            </Button>
+            {(o.status === "draft" || o.status === "ordered") && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => openEdit(o)}
+                aria-label={`Edit ${o.po_number}`}
+                title="Edit PO"
+              >
+                <FiEdit2 className="h-3.5 w-3.5" />
+              </Button>
+            )}
+            {(o.status === "ordered" || o.status === "partially_received" || o.status === "draft") && (
+              <Button
+                variant="success"
+                size="sm"
+                onClick={() => handleReceiveAll(o.id)}
+                aria-label={`Receive ${o.po_number}`}
+                title="Receive Stock"
+              >
+                <FiCheck className="h-3.5 w-3.5" />
+              </Button>
+            )}
+            {canEditOrDelete && (
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => handleDeletePo(o)}
+                aria-label={`Delete ${o.po_number}`}
+                title="Delete PO"
+              >
+                <FiTrash2 className="h-3.5 w-3.5" />
+              </Button>
+            )}
+          </div>
+        );
+      },
+    },
+    {
+      key: "outlet",
+      header: "Outlet",
+      sortValue: (o) => o.outlet_name ?? "",
+      render: (o) => <span className="text-zinc-500">{o.outlet_name ?? `Outlet #${o.outlet_id}`}</span>,
     },
     {
       key: "expected",
       header: "Expected",
       sortValue: (o) => o.expected_date ?? "",
-      render: (o) => <span className="text-xs text-zinc-500">{o.expected_date ?? "—"}</span>,
+      render: (o) => <span className="font-mono text-xs text-zinc-500">{o.expected_date ?? "—"}</span>,
     },
     {
       key: "total",
@@ -185,6 +340,12 @@ export default function AdminPurchaseOrdersPage() {
       align: "right",
       sortValue: (o) => Number(o.total_amount),
       render: (o) => <span className="font-mono font-semibold">${Number(o.total_amount).toFixed(2)}</span>,
+    },
+    {
+      key: "created_by",
+      header: "Created By",
+      sortValue: (o) => o.created_by_name ?? "",
+      render: (o) => <span className="text-zinc-500">{o.created_by_name ?? "—"}</span>,
     },
     {
       key: "status",
@@ -206,33 +367,9 @@ export default function AdminPurchaseOrdersPage() {
       ),
     },
     {
-      key: "actions",
-      header: "Actions",
-      align: "right",
-      render: (o) => (
-        <div className="inline-flex gap-1.5">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => openDetail(o.id)}
-            aria-label={`View ${o.po_number}`}
-            title="View PO"
-          >
-            <FiEye className="h-3.5 w-3.5" />
-          </Button>
-          {(o.status === "ordered" || o.status === "partially_received" || o.status === "draft") && (
-            <Button
-              variant="success"
-              size="sm"
-              onClick={() => handleReceiveAll(o.id)}
-              aria-label={`Receive ${o.po_number}`}
-              title="Receive Stock"
-            >
-              <FiCheck className="h-3.5 w-3.5" />
-            </Button>
-          )}
-        </div>
-      ),
+      key: "notes",
+      header: "Notes",
+      render: (o) => <span className="inline-block max-w-[200px] truncate text-xs text-zinc-500">{o.notes ?? "—"}</span>,
     },
   ];
 
@@ -332,14 +469,31 @@ export default function AdminPurchaseOrdersPage() {
         )}
       />
 
-      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Create Purchase Order" maxWidthClass="max-w-xl">
-        <form onSubmit={handleCreate} className="flex flex-col gap-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <Modal
+        open={createOpen}
+        onClose={() => {
+          setCreateOpen(false);
+          setEditingPo(null);
+        }}
+        title={editingPo ? `Edit PO ${editingPo.po_number}` : "Create Purchase Order"}
+        maxWidthClass="max-w-xl"
+      >
+        <form onSubmit={handleSavePo} className="flex flex-col gap-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Select label="Supplier" required value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
               <option value="">Select supplier...</option>
               {suppliers.map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
+            </Select>
+            <Select
+              label="Status"
+              value={poStatus}
+              onChange={(e) => setPoStatus(e.target.value as "draft" | "ordered" | "cancelled")}
+            >
+              <option value="draft">Draft</option>
+              <option value="ordered">Ordered</option>
+              {editingPo && <option value="cancelled">Cancelled</option>}
             </Select>
             <Input label="Expected Date" type="date" value={expectedDate} onChange={(e) => setExpectedDate(e.target.value)} />
           </div>
@@ -443,8 +597,18 @@ export default function AdminPurchaseOrdersPage() {
 
           <Input label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setCreateOpen(false)}>Cancel</Button>
-            <Button type="submit" disabled={saving}>{saving ? "Creating..." : "Create PO"}</Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setCreateOpen(false);
+                setEditingPo(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? "Saving..." : editingPo ? "Save Changes" : "Create PO"}
+            </Button>
           </div>
         </form>
       </Modal>
@@ -473,10 +637,16 @@ export default function AdminPurchaseOrdersPage() {
             <div className="flex items-center justify-between border-t border-zinc-200 pt-3 dark:border-zinc-800">
               <span className="font-mono font-bold">Total: ${Number(detail.order.total_amount).toFixed(2)}</span>
               {detail.order.status !== "received" && detail.order.status !== "cancelled" && (
-                <Button variant="success" size="sm" onClick={() => handleReceiveAll(detail.order.id)}>
-                  <FiCheck className="h-4 w-4" />
-                  <span>Receive All Stock</span>
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button variant="danger" size="sm" onClick={() => handleCancelPo(detail.order)}>
+                    <FiX className="h-4 w-4" />
+                    <span>Cancel PO</span>
+                  </Button>
+                  <Button variant="success" size="sm" onClick={() => handleReceiveAll(detail.order.id)}>
+                    <FiCheck className="h-4 w-4" />
+                    <span>Receive All Stock</span>
+                  </Button>
+                </div>
               )}
             </div>
           </div>

@@ -2,22 +2,24 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
-import { FiDownload, FiEdit2, FiKey, FiPlus, FiSave, FiShield, FiUserX } from "react-icons/fi";
+import { FiDownload, FiEdit2, FiKey, FiPlus, FiSave, FiShield, FiTrash2, FiUserX } from "react-icons/fi";
 import { useAuth } from "@/components/AuthProvider";
 import { usePreferences } from "@/components/PreferencesProvider";
+import { formatAppDateTime, useSettings } from "@/components/SettingsProvider";
 import { useToast } from "@/components/ToastProvider";
 import { Button, DataTable, Input, Modal, MultiSelect, PageHeader, Select, StatusBadge, TableToolbar, type Column } from "@/components/ui";
-import { createUser, deleteUser, getOutlets, getRolePermissions, getUsers, resetUserPassword, updateRolePermissions, updateUser } from "@/lib/api";
+import { createRole, createUser, deleteRole, deleteUser, getOutlets, getRolePermissions, getUsers, resetUserPassword, updateRolePermissions, updateUser } from "@/lib/api";
 import { exportToExcel } from "@/lib/spreadsheet";
 import type { Outlet, RoleMatrix, User } from "@/lib/types";
 
-const ROLES = ["super_admin", "admin", "outlet_manager", "supervisor", "cashier", "inventory_clerk", "accountant", "customer"];
+const DEFAULT_ROLES = ["super_admin", "admin", "outlet_manager", "supervisor", "cashier", "inventory_clerk", "accountant", "customer"];
 
 export default function AdminUsersPage() {
   const pathname = usePathname();
   const { user: currentUser, refreshUser } = useAuth();
   const pageTitle = pathname === "/super_admin/users" ? "Users & Role Matrix" : "Users & Roles";
   const { t } = usePreferences();
+  const { settings } = useSettings();
   const { showToast } = useToast();
   const [users, setUsers] = useState<User[]>([]);
   const [outlets, setOutlets] = useState<Outlet[]>([]);
@@ -25,6 +27,10 @@ export default function AdminUsersPage() {
   const [availableCapabilities, setAvailableCapabilities] = useState<string[]>([]);
   const [draftMatrix, setDraftMatrix] = useState<Record<string, string[]>>({});
   const [savingRoleKey, setSavingRoleKey] = useState<string | null>(null);
+  const [newRoleName, setNewRoleName] = useState("");
+  const [newRoleKey, setNewRoleKey] = useState("");
+  const [newRoleCaps, setNewRoleCaps] = useState<string[]>(["catalog.view"]);
+  const [creatingRole, setCreatingRole] = useState(false);
   const [search, setSearch] = useState("");
   const [roleFilters, setRoleFilters] = useState<string[]>([]);
   const [statusFilter, setStatusFilter] = useState("");
@@ -147,6 +153,11 @@ export default function AdminUsersPage() {
     }
   }
 
+  const dynamicRoles = useMemo(
+    () => (roleMatrix ? Object.keys(roleMatrix) : DEFAULT_ROLES),
+    [roleMatrix]
+  );
+
   const filteredUsers = useMemo(() => {
     return users.filter((u) => {
       if (roleFilters.length > 0 && !roleFilters.includes(u.role)) return false;
@@ -157,15 +168,36 @@ export default function AdminUsersPage() {
   }, [users, roleFilters, statusFilter]);
 
   const columns: Column<User>[] = [
-    { key: "name", header: "Name", sortValue: (u) => u.name, render: (u) => <span className="font-medium">{u.name}</span> },
-    { key: "email", header: "Email", sortValue: (u) => u.email, render: (u) => <span className="text-zinc-500">{u.email}</span> },
-    { key: "role", header: "Role", sortValue: (u) => u.role, render: (u) => <StatusBadge label={u.role} tone="info" /> },
-    { key: "outlet", header: "Outlet", sortValue: (u) => u.outlet_name ?? `Outlet #${u.outlet_id ?? 1}`, render: (u) => <span className="text-zinc-500">{u.outlet_name ?? `Outlet #${u.outlet_id ?? 1}`}</span> },
-    { key: "status", header: "Status", sortValue: (u) => (u.is_active ? 1 : 0), render: (u) => <StatusBadge label={u.is_active ? "Active" : "Inactive"} tone={u.is_active ? "success" : "danger"} /> },
+    {
+      key: "id",
+      header: "ID",
+      sticky: "left",
+      stickyWidth: 72,
+      sortValue: (u) => u.id,
+      render: (u) => <span className="font-mono text-xs text-zinc-500">#{u.id}</span>,
+    },
+    {
+      key: "name",
+      header: "Name",
+      sticky: "left",
+      stickyWidth: 200,
+      sortValue: (u) => u.name,
+      render: (u) => (
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+            {(u.name || "U").slice(0, 1).toUpperCase()}
+          </span>
+          <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+            {u.name}
+          </span>
+        </div>
+      ),
+    },
     {
       key: "actions",
       header: "Actions",
-      align: "right",
+      sticky: "left",
+      stickyWidth: 140,
       render: (u) => (
         <div className="inline-flex gap-1.5">
           <Button variant="secondary" size="sm" onClick={() => openEdit(u)} aria-label={`Edit ${u.name}`} title="Edit"><FiEdit2 className="h-3.5 w-3.5" /></Button>
@@ -185,6 +217,102 @@ export default function AdminUsersPage() {
             <FiUserX className="h-3.5 w-3.5" />
           </Button>
         </div>
+      ),
+    },
+    {
+      key: "email",
+      header: "Email",
+      sortValue: (u) => u.email,
+      render: (u) => <span className="text-zinc-600 dark:text-zinc-300">{u.email}</span>,
+    },
+    {
+      key: "role",
+      header: "Role",
+      sortValue: (u) => u.role,
+      render: (u) => <StatusBadge label={u.role} tone="info" />,
+    },
+    {
+      key: "outlet",
+      header: "Outlet",
+      sortValue: (u) => u.outlet_name ?? `Outlet #${u.outlet_id ?? 1}`,
+      render: (u) => (
+        <span className="text-zinc-600 dark:text-zinc-300">
+          {u.outlet_name ?? `Outlet #${u.outlet_id ?? 1}`}
+          {u.outlet_code ? (
+            <span className="ml-1.5 font-mono text-xs text-zinc-400">
+              ({u.outlet_code})
+            </span>
+          ) : null}
+        </span>
+      ),
+    },
+    {
+      key: "has_pin",
+      header: "Terminal PIN",
+      sortValue: (u) => (u.has_pin ? 1 : 0),
+      render: (u) => (
+        <StatusBadge
+          label={u.has_pin ? "Configured" : "Not Set"}
+          tone={u.has_pin ? "success" : "neutral"}
+        />
+      ),
+    },
+    {
+      key: "biometrics",
+      header: "Biometrics",
+      sortValue: (u) => u.biometrics_count ?? 0,
+      render: (u) => (
+        <span className="font-mono text-xs text-zinc-500">
+          {u.biometrics_count ?? 0} device(s)
+        </span>
+      ),
+    },
+    {
+      key: "capabilities",
+      header: "Permissions",
+      sortValue: (u) => (u.capabilities ?? roleMatrix?.[u.role]?.capabilities ?? []).length,
+      render: (u) => {
+        const caps = u.capabilities ?? roleMatrix?.[u.role]?.capabilities ?? [];
+        return (
+          <div className="flex items-center gap-1.5">
+            <StatusBadge label={`${caps.length} perms`} tone="neutral" />
+            <span className="max-w-[220px] truncate font-mono text-[11px] text-zinc-400">
+              {caps.slice(0, 3).join(", ")}
+              {caps.length > 3 ? ` +${caps.length - 3}` : ""}
+            </span>
+          </div>
+        );
+      },
+    },
+    {
+      key: "status",
+      header: "Status",
+      sortValue: (u) => (u.is_active ? 1 : 0),
+      render: (u) => (
+        <StatusBadge
+          label={u.is_active ? "Active" : "Inactive"}
+          tone={u.is_active ? "success" : "danger"}
+        />
+      ),
+    },
+    {
+      key: "created_at",
+      header: "Created At",
+      sortValue: (u) => u.created_at ?? "",
+      render: (u) => (
+        <span className="font-mono text-xs text-zinc-500">
+          {formatAppDateTime(u.created_at, settings)}
+        </span>
+      ),
+    },
+    {
+      key: "updated_at",
+      header: "Updated At",
+      sortValue: (u) => u.updated_at ?? "",
+      render: (u) => (
+        <span className="font-mono text-xs text-zinc-500">
+          {formatAppDateTime(u.updated_at, settings)}
+        </span>
       ),
     },
   ];
@@ -216,7 +344,10 @@ export default function AdminUsersPage() {
             <div className="flex flex-col gap-1">
               <span className="text-xs font-medium text-zinc-500">Roles</span>
               <MultiSelect
-                options={ROLES.map((r) => ({ value: r, label: r }))}
+                options={dynamicRoles.map((r) => ({
+                  value: r,
+                  label: roleMatrix?.[r]?.name ? `${roleMatrix[r].name} (${r})` : r,
+                }))}
                 value={roleFilters}
                 onChange={setRoleFilters}
                 placeholder="All Roles"
@@ -308,7 +439,11 @@ export default function AdminUsersPage() {
           <Input label={editing ? "New Password (leave blank to keep)" : "Password"} type="password" required={!editing} minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} />
           <div className="grid grid-cols-2 gap-3">
             <Select label="Role" value={role} onChange={(e) => setRole(e.target.value)}>
-              {ROLES.map((r) => (<option key={r} value={r}>{r}</option>))}
+              {dynamicRoles.map((r) => (
+                <option key={r} value={r}>
+                  {roleMatrix?.[r]?.name ? `${roleMatrix[r].name} (${r})` : r}
+                </option>
+              ))}
             </Select>
             <Select label="Outlet" value={outletId} onChange={(e) => setOutletId(e.target.value)}>
               {outlets.map((o) => (<option key={o.id} value={o.id}>{o.name}</option>))}
@@ -334,6 +469,102 @@ export default function AdminUsersPage() {
 
       <Modal open={matrixOpen} onClose={() => setMatrixOpen(false)} title="RBAC Role Permissions Matrix" maxWidthClass="max-w-3xl">
         <div className="space-y-4 text-sm">
+          {/* Create Custom Role */}
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!newRoleName.trim() || !newRoleKey.trim()) return;
+              setCreatingRole(true);
+              try {
+                const res = await createRole({
+                  key: newRoleKey.trim().toLowerCase(),
+                  name: newRoleName.trim(),
+                  capabilities: newRoleCaps,
+                });
+                setRoleMatrix(res.data);
+                setDraftMatrix((prev) => ({
+                  ...prev,
+                  [newRoleKey.trim().toLowerCase()]: newRoleCaps,
+                }));
+                setNewRoleName("");
+                setNewRoleKey("");
+                setNewRoleCaps(["catalog.view"]);
+                showToast(res.message, "success");
+              } catch (err) {
+                showToast(err instanceof Error ? err.message : "Failed to create role.", "error");
+              } finally {
+                setCreatingRole(false);
+              }
+            }}
+            className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/20"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <span className="font-semibold text-emerald-900 dark:text-emerald-200">
+                Create Custom Role
+              </span>
+              <Button type="submit" size="sm" disabled={creatingRole || !newRoleName.trim() || !newRoleKey.trim()}>
+                <FiPlus className="h-3.5 w-3.5" />
+                <span>{creatingRole ? "Creating..." : "Create Role"}</span>
+              </Button>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Input
+                label="Role Name"
+                placeholder="e.g. Store Auditor"
+                required
+                value={newRoleName}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setNewRoleName(val);
+                  const slug = val
+                    .toLowerCase()
+                    .trim()
+                    .replace(/[^a-z0-9]+/g, "_")
+                    .replace(/^_+|_+$/g, "");
+                  setNewRoleKey(slug);
+                }}
+              />
+              <Input
+                label="Role Key (slug)"
+                placeholder="e.g. store_auditor"
+                required
+                value={newRoleKey}
+                onChange={(e) =>
+                  setNewRoleKey(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))
+                }
+              />
+            </div>
+            {availableCapabilities.length > 0 && (
+              <div className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                {availableCapabilities.map((cap) => {
+                  const checked = newRoleCaps.includes(cap);
+                  return (
+                    <label
+                      key={`new-${cap}`}
+                      className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition ${
+                        checked
+                          ? "border-emerald-500/60 bg-white text-emerald-900 dark:bg-zinc-900 dark:text-emerald-200"
+                          : "border-zinc-200 bg-white/70 hover:bg-white dark:border-zinc-800 dark:bg-zinc-900/60"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setNewRoleCaps((prev) =>
+                            prev.includes(cap) ? prev.filter((c) => c !== cap) : [...prev, cap]
+                          )
+                        }
+                        className="h-3.5 w-3.5 accent-emerald-600"
+                      />
+                      <span className="truncate font-mono">{cap}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          </form>
+
           {roleMatrix && Object.entries(roleMatrix).map(([key, info]) => {
             const isSuperAdmin = key === "super_admin";
             const currentCaps = draftMatrix[key] ?? info.capabilities;
@@ -359,25 +590,53 @@ export default function AdminUsersPage() {
               }
             }
 
+            async function handleDeleteRole() {
+              if (!confirm(`Delete custom role "${info.name}" (${key})?`)) return;
+              setSavingRoleKey(key);
+              try {
+                const res = await deleteRole(key);
+                setRoleMatrix(res.data);
+                showToast(res.message, "info");
+              } catch (err) {
+                showToast(err instanceof Error ? err.message : "Failed to delete role.", "error");
+              } finally {
+                setSavingRoleKey(null);
+              }
+            }
+
             return (
               <div key={key} className="rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="font-semibold">{info.name}</span>
                     <code className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">{key}</code>
+                    {!info.is_system && <StatusBadge label="Custom" tone="warning" />}
                   </div>
                   {isSuperAdmin ? (
                     <StatusBadge label="Full access (locked)" tone="info" />
                   ) : (
-                    <Button
-                      size="sm"
-                      variant={dirty ? "primary" : "secondary"}
-                      disabled={!dirty || savingRoleKey === key}
-                      onClick={handleSaveRole}
-                    >
-                      <FiSave className="h-3.5 w-3.5" />
-                      <span>{savingRoleKey === key ? t("Saving...") : t("Save Permissions")}</span>
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      {!info.is_system && (
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          disabled={savingRoleKey === key}
+                          onClick={handleDeleteRole}
+                          title="Delete Custom Role"
+                        >
+                          <FiTrash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant={dirty ? "primary" : "secondary"}
+                        disabled={!dirty || savingRoleKey === key}
+                        onClick={handleSaveRole}
+                      >
+                        <FiSave className="h-3.5 w-3.5" />
+                        <span>{savingRoleKey === key ? t("Saving...") : t("Save Permissions")}</span>
+                      </Button>
+                    </div>
                   )}
                 </div>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">

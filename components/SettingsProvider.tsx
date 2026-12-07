@@ -20,7 +20,7 @@ export const DEFAULT_SETTINGS: SystemSettings = {
   store_address: "",
   store_website: "",
   tax_id: "",
-  store_logo_url: "",
+  store_logo_url: "/logo/edc.svg",
   timezone: "Asia/Phnom_Penh",
   date_format: "DD/MM/YYYY",
 

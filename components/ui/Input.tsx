@@ -1,10 +1,12 @@
 "use client";
 
-import type {
-  InputHTMLAttributes,
-  SelectHTMLAttributes,
-  TextareaHTMLAttributes,
+import {
+  useState,
+  type InputHTMLAttributes,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
 } from "react";
+import { FiEye, FiEyeOff } from "react-icons/fi";
 import { usePreferences } from "@/components/PreferencesProvider";
 
 const FIELD_BASE =
@@ -13,18 +15,47 @@ const FIELD_BASE =
 export function Input({
   label,
   className = "",
+  type,
   ...props
 }: InputHTMLAttributes<HTMLInputElement> & { label?: string }) {
   const { t } = usePreferences();
+  const [showPassword, setShowPassword] = useState(false);
+  const isPassword = type === "password";
+  const resolvedType = isPassword ? (showPassword ? "text" : "password") : type;
+
+  const inputEl = isPassword ? (
+    <div className="relative">
+      <input
+        type={resolvedType}
+        className={`${FIELD_BASE} pr-10 ${className}`}
+        {...props}
+      />
+      <button
+        type="button"
+        onClick={() => setShowPassword((prev) => !prev)}
+        aria-label={showPassword ? t("Hide password") : t("Show password")}
+        className="absolute inset-y-0 right-0 flex items-center px-3 text-zinc-400 transition hover:text-zinc-600 focus:outline-none dark:text-zinc-500 dark:hover:text-zinc-300"
+      >
+        {showPassword ? (
+          <FiEyeOff className="h-4 w-4" />
+        ) : (
+          <FiEye className="h-4 w-4" />
+        )}
+      </button>
+    </div>
+  ) : (
+    <input type={type} className={`${FIELD_BASE} ${className}`} {...props} />
+  );
+
   if (!label) {
-    return <input className={`${FIELD_BASE} ${className}`} {...props} />;
+    return inputEl;
   }
   return (
     <div className="flex flex-col gap-1">
       <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
         {t(label)}
       </label>
-      <input className={`${FIELD_BASE} ${className}`} {...props} />
+      {inputEl}
     </div>
   );
 }

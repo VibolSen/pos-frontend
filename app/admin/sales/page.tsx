@@ -150,9 +150,11 @@ export default function AdminSalesPage() {
     {
       key: "receipt",
       header: "Receipt",
+      sticky: "left",
+      stickyWidth: 165,
       sortValue: (s) => s.receipt_number,
       render: (s) => (
-        <span className="font-mono text-xs font-semibold">
+        <span className="font-mono text-xs font-semibold text-zinc-900 dark:text-zinc-100">
           {s.receipt_number}
         </span>
       ),
@@ -160,51 +162,16 @@ export default function AdminSalesPage() {
     {
       key: "cashier",
       header: "Cashier",
+      sticky: "left",
+      stickyWidth: 150,
       sortValue: (s) => s.cashier_name ?? "",
-      render: (s) => <span>{s.cashier_name ?? "—"}</span>,
-    },
-    {
-      key: "tender",
-      header: "Tender",
-      sortValue: (s) => s.tender_type ?? "cash",
-      render: (s) => (
-        <span className="uppercase text-xs text-zinc-500">
-          {s.tender_type ?? "cash"}
-        </span>
-      ),
-    },
-    {
-      key: "status",
-      header: "Status",
-      sortValue: (s) => s.status,
-      render: (s) => (
-        <StatusBadge
-          label={s.status}
-          tone={
-            s.status === "completed"
-              ? "success"
-              : s.status === "refunded"
-                ? "warning"
-                : "danger"
-          }
-        />
-      ),
-    },
-    {
-      key: "total",
-      header: "Total",
-      align: "right",
-      sortValue: (s) => Number(s.grand_total),
-      render: (s) => (
-        <span className="font-mono font-semibold">
-          ${Number(s.grand_total).toFixed(2)}
-        </span>
-      ),
+      render: (s) => <span className="font-medium">{s.cashier_name ?? "—"}</span>,
     },
     {
       key: "actions",
       header: "Actions",
-      align: "right",
+      sticky: "left",
+      stickyWidth: 135,
       render: (s) => (
         <div className="inline-flex gap-1.5">
           <Button
@@ -246,6 +213,83 @@ export default function AdminSalesPage() {
           )}
         </div>
       ),
+    },
+    {
+      key: "outlet",
+      header: "Outlet",
+      sortValue: (s) => s.outlet_name ?? "",
+      render: (s) => <span className="text-zinc-500">{s.outlet_name ?? `Outlet #${s.outlet_id}`}</span>,
+    },
+    {
+      key: "tender",
+      header: "Tender",
+      sortValue: (s) => s.tender_type ?? "cash",
+      render: (s) => (
+        <span className="uppercase text-xs text-zinc-500">
+          {s.tender_type ?? "cash"}
+        </span>
+      ),
+    },
+    {
+      key: "currency",
+      header: "Currency",
+      sortValue: (s) => s.currency,
+      render: (s) => <span className="font-mono text-xs text-zinc-500">{s.currency}</span>,
+    },
+    {
+      key: "subtotal",
+      header: "Subtotal",
+      align: "right",
+      sortValue: (s) => Number(s.subtotal),
+      render: (s) => <span className="font-mono text-xs">${Number(s.subtotal).toFixed(2)}</span>,
+    },
+    {
+      key: "discount",
+      header: "Discount",
+      align: "right",
+      sortValue: (s) => Number(s.discount_total),
+      render: (s) => <span className="font-mono text-xs text-zinc-500">-${Number(s.discount_total).toFixed(2)}</span>,
+    },
+    {
+      key: "tax",
+      header: "Tax",
+      align: "right",
+      sortValue: (s) => Number(s.tax_total),
+      render: (s) => <span className="font-mono text-xs text-zinc-500">${Number(s.tax_total).toFixed(2)}</span>,
+    },
+    {
+      key: "total",
+      header: "Total",
+      align: "right",
+      sortValue: (s) => Number(s.grand_total),
+      render: (s) => (
+        <span className="font-mono font-semibold">
+          ${Number(s.grand_total).toFixed(2)}
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      sortValue: (s) => s.status,
+      render: (s) => (
+        <StatusBadge
+          label={s.status}
+          tone={
+            s.status === "completed"
+              ? "success"
+              : s.status === "refunded"
+                ? "warning"
+                : "danger"
+          }
+        />
+      ),
+    },
+    {
+      key: "date",
+      header: "Date",
+      sortValue: (s) => s.created_at,
+      render: (s) => <span className="font-mono text-xs text-zinc-500">{new Date(s.created_at).toLocaleString()}</span>,
     },
   ];
 

@@ -118,16 +118,13 @@ export default function AdminOutletsPage() {
   }, [outlets, statusFilter]);
 
   const columns: Column<Outlet>[] = [
-    { key: "code", header: "Code", sortValue: (o) => o.code, render: (o) => <span className="font-mono text-xs text-zinc-500">{o.code}</span> },
-    { key: "name", header: "Name", sortValue: (o) => o.name, render: (o) => <span className="font-medium">{o.name}</span> },
-    { key: "phone", header: "Phone", render: (o) => <span className="text-zinc-500">{o.phone ?? "—"}</span> },
-    { key: "staff", header: "Staff", align: "right", sortValue: (o) => o.staff_count ?? 0, render: (o) => <span className="font-mono">{o.staff_count ?? 0}</span> },
-    { key: "reg", header: "Registers", align: "right", sortValue: (o) => o.registers_count ?? 0, render: (o) => <span className="font-mono">{o.registers_count ?? 0}</span> },
-    { key: "status", header: "Status", sortValue: (o) => (o.is_active ? 1 : 0), render: (o) => <StatusBadge label={o.is_active ? "Active" : "Inactive"} tone={o.is_active ? "success" : "neutral"} /> },
+    { key: "code", header: "Code", sticky: "left", stickyWidth: 100, sortValue: (o) => o.code, render: (o) => <span className="font-mono text-xs text-zinc-500">{o.code}</span> },
+    { key: "name", header: "Name", sticky: "left", stickyWidth: 200, sortValue: (o) => o.name, render: (o) => <span className="font-semibold text-zinc-900 dark:text-zinc-100">{o.name}</span> },
     {
       key: "actions",
       header: "Actions",
-      align: "right",
+      sticky: "left",
+      stickyWidth: 110,
       render: (o) => (
         <div className="inline-flex gap-1.5">
           <Button variant="secondary" size="sm" onClick={() => openEdit(o)} aria-label={`Edit ${o.name}`} title="Edit">
@@ -139,6 +136,12 @@ export default function AdminOutletsPage() {
         </div>
       ),
     },
+    { key: "phone", header: "Phone", render: (o) => <span className="text-zinc-500">{o.phone ?? "—"}</span> },
+    { key: "address", header: "Address", render: (o) => <span className="inline-block max-w-[240px] truncate text-xs text-zinc-500">{o.address ?? "—"}</span> },
+    { key: "staff", header: "Staff", align: "right", sortValue: (o) => o.staff_count ?? 0, render: (o) => <span className="font-mono">{o.staff_count ?? 0}</span> },
+    { key: "reg", header: "Registers", align: "right", sortValue: (o) => o.registers_count ?? 0, render: (o) => <span className="font-mono">{o.registers_count ?? 0}</span> },
+    { key: "receipt_header", header: "Receipt Header", render: (o) => <span className="inline-block max-w-[200px] truncate text-xs text-zinc-500">{o.receipt_header ?? "—"}</span> },
+    { key: "status", header: "Status", sortValue: (o) => (o.is_active ? 1 : 0), render: (o) => <StatusBadge label={o.is_active ? "Active" : "Inactive"} tone={o.is_active ? "success" : "neutral"} /> },
   ];
 
   return (

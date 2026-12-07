@@ -118,14 +118,13 @@ export default function AdminExpensesPage() {
   }
 
   const columns: Column<Expense>[] = [
-    { key: "date", header: "Date", sortValue: (e) => e.expense_date, render: (e) => <span className="font-mono text-xs">{e.expense_date}</span> },
-    { key: "category", header: "Category", sortValue: (e) => e.category, render: (e) => <span className="text-zinc-500">{e.category}</span> },
-    { key: "title", header: "Title", sortValue: (e) => e.title, render: (e) => <span className="font-medium">{e.title}</span> },
-    { key: "amount", header: "Amount", align: "right", sortValue: (e) => Number(e.amount), render: (e) => <span className="font-mono font-semibold text-red-600 dark:text-red-400">-${Number(e.amount).toFixed(2)}</span> },
+    { key: "id", header: "ID", sticky: "left", stickyWidth: 72, sortValue: (e) => e.id, render: (e) => <span className="font-mono text-xs text-zinc-500">#{e.id}</span> },
+    { key: "title", header: "Title", sticky: "left", stickyWidth: 200, sortValue: (e) => e.title, render: (e) => <span className="font-semibold text-zinc-900 dark:text-zinc-100">{e.title}</span> },
     {
       key: "actions",
       header: "Actions",
-      align: "right",
+      sticky: "left",
+      stickyWidth: 110,
       render: (e) => (
         <div className="inline-flex gap-1.5">
           <Button variant="secondary" size="sm" onClick={() => openEdit(e)} aria-label={`Edit ${e.title}`} title="Edit"><FiEdit2 className="h-3.5 w-3.5" /></Button>
@@ -146,6 +145,11 @@ export default function AdminExpensesPage() {
         </div>
       ),
     },
+    { key: "date", header: "Date", sortValue: (e) => e.expense_date, render: (e) => <span className="font-mono text-xs">{e.expense_date}</span> },
+    { key: "category", header: "Category", sortValue: (e) => e.category, render: (e) => <span className="text-zinc-500">{e.category}</span> },
+    { key: "outlet", header: "Outlet", sortValue: (e) => e.outlet_name ?? "", render: (e) => <span className="text-zinc-500">{e.outlet_name ?? `Outlet #${e.outlet_id}`}</span> },
+    { key: "amount", header: "Amount", align: "right", sortValue: (e) => Number(e.amount), render: (e) => <span className="font-mono font-semibold text-red-600 dark:text-red-400">-${Number(e.amount).toFixed(2)}</span> },
+    { key: "notes", header: "Notes", render: (e) => <span className="inline-block max-w-[240px] truncate text-xs text-zinc-500">{e.notes ?? "—"}</span> },
   ];
 
   return (

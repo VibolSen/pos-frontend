@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { FiKey, FiShield } from "react-icons/fi";
+import { FiEye, FiEyeOff, FiKey, FiShield } from "react-icons/fi";
 import { useAuth } from "@/components/AuthProvider";
 import { useToast } from "@/components/ToastProvider";
 import { registerBiometric } from "@/lib/api";
@@ -19,6 +19,7 @@ export function FastSwitchModal({
   const { user, loginWithPin, loginWithBiometric } = useAuth();
   const { showToast } = useToast();
   const [pin, setPin] = useState("");
+  const [showPin, setShowPin] = useState(false);
   const [loading, setLoading] = useState(false);
 
   async function handlePinSubmit(e: FormEvent) {
@@ -85,8 +86,16 @@ export function FastSwitchModal({
       maxWidthClass="max-w-sm"
     >
       <form onSubmit={handlePinSubmit} className="flex flex-col gap-4">
-        <div className="flex items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 py-3 font-mono text-2xl tracking-[0.4em] dark:border-zinc-800 dark:bg-zinc-950">
-          {pin ? "•".repeat(pin.length) : "----"}
+        <div className="relative flex items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 px-10 py-3 font-mono text-2xl tracking-[0.4em] dark:border-zinc-800 dark:bg-zinc-950">
+          <span>{pin ? (showPin ? pin : "•".repeat(pin.length)) : "----"}</span>
+          <button
+            type="button"
+            onClick={() => setShowPin((prev) => !prev)}
+            aria-label={showPin ? "Hide PIN" : "Show PIN"}
+            className="absolute inset-y-0 right-0 flex items-center px-3 text-zinc-400 transition hover:text-zinc-600 focus:outline-none dark:text-zinc-500 dark:hover:text-zinc-300"
+          >
+            {showPin ? <FiEyeOff className="h-4 w-4" /> : <FiEye className="h-4 w-4" />}
+          </button>
         </div>
 
         <div className="grid grid-cols-3 gap-2">

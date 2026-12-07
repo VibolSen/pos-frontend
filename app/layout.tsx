@@ -26,6 +26,11 @@ const notoSansKhmer = Noto_Sans_Khmer({
 export const metadata: Metadata = {
   title: "POS System Management",
   description: "Point of Sale & Retail Back-Office Management",
+  icons: {
+    icon: "/logo/edc.svg",
+    shortcut: "/logo/edc.svg",
+    apple: "/logo/edc.svg",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

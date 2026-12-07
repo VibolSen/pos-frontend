@@ -132,6 +132,8 @@ export default function AdminCustomersPage() {
     {
       key: "code",
       header: "Code",
+      sticky: "left",
+      stickyWidth: 110,
       sortValue: (c) => c.code,
       render: (c) => (
         <span className="font-mono text-xs text-zinc-500">{c.code}</span>
@@ -140,39 +142,16 @@ export default function AdminCustomersPage() {
     {
       key: "name",
       header: "Name",
+      sticky: "left",
+      stickyWidth: 190,
       sortValue: (c) => c.name,
-      render: (c) => <span className="font-medium">{c.name}</span>,
-    },
-    {
-      key: "phone",
-      header: "Phone",
-      render: (c) => <span className="text-zinc-500">{c.phone ?? "—"}</span>,
-    },
-    {
-      key: "email",
-      header: "Email",
-      render: (c) => <span className="text-zinc-500">{c.email ?? "—"}</span>,
-    },
-    {
-      key: "points",
-      header: "Points",
-      align: "right",
-      sortValue: (c) => c.loyalty_points,
-      render: (c) => <span className="font-mono">{c.loyalty_points}</span>,
-    },
-    {
-      key: "spent",
-      header: "Total Spent",
-      align: "right",
-      sortValue: (c) => Number(c.total_spent),
-      render: (c) => (
-        <span className="font-mono">${Number(c.total_spent).toFixed(2)}</span>
-      ),
+      render: (c) => <span className="font-semibold text-zinc-900 dark:text-zinc-100">{c.name}</span>,
     },
     {
       key: "actions",
       header: "Actions",
-      align: "right",
+      sticky: "left",
+      stickyWidth: 110,
       render: (c) => (
         <div className="inline-flex gap-1.5">
           <Button
@@ -194,6 +173,37 @@ export default function AdminCustomersPage() {
             <FiTrash2 className="h-3.5 w-3.5" />
           </Button>
         </div>
+      ),
+    },
+    {
+      key: "phone",
+      header: "Phone",
+      render: (c) => <span className="text-zinc-500">{c.phone ?? "—"}</span>,
+    },
+    {
+      key: "email",
+      header: "Email",
+      render: (c) => <span className="text-zinc-500">{c.email ?? "—"}</span>,
+    },
+    {
+      key: "address",
+      header: "Address",
+      render: (c) => <span className="inline-block max-w-[220px] truncate text-xs text-zinc-500">{c.address ?? "—"}</span>,
+    },
+    {
+      key: "points",
+      header: "Points",
+      align: "right",
+      sortValue: (c) => c.loyalty_points,
+      render: (c) => <span className="font-mono">{c.loyalty_points}</span>,
+    },
+    {
+      key: "spent",
+      header: "Total Spent",
+      align: "right",
+      sortValue: (c) => Number(c.total_spent),
+      render: (c) => (
+        <span className="font-mono font-semibold">${Number(c.total_spent).toFixed(2)}</span>
       ),
     },
   ];

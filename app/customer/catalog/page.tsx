@@ -1,11 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { FiPlus, FiShoppingBag } from "react-icons/fi";
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FiEdit2, FiPlus, FiShoppingBag, FiTrash2, FiX } from "react-icons/fi";
 import { usePreferences } from "@/components/PreferencesProvider";
 import { useToast } from "@/components/ToastProvider";
-import { Button, Card, DataTable, Input, PageHeader, StatusBadge, type Column } from "@/components/ui";
-import { getCategories, getMyCustomerOrders, getProducts, placeCustomerOrder } from "@/lib/api";
+import { Button, Card, DataTable, Input, Modal, PageHeader, StatusBadge, type Column } from "@/components/ui";
+import {
+  deleteCustomerOrder,
+  getCategories,
+  getMyCustomerOrders,
+  getProducts,
+  placeCustomerOrder,
+  updateCustomerOrder,
+} from "@/lib/api";
 import type { Category, CustomerOrder, Product } from "@/lib/types";
 
 export default function CustomerCatalogPage() {
@@ -20,6 +27,9 @@ export default function CustomerCatalogPage() {
   const [bag, setBag] = useState<Record<number, number>>({});
   const [loading, setLoading] = useState(true);
   const [placing, setPlacing] = useState(false);
+  const [editingOrder, setEditingOrder] = useState<CustomerOrder | null>(null);
+  const [orderNotes, setOrderNotes] = useState("");
+  const [savingOrder, setSavingOrder] = useState(false);
 
   const loadOrders = useCallback(async () => {
     try {
@@ -81,11 +91,104 @@ export default function CustomerCatalogPage() {
     }
   }
 
+  async function handleSaveOrderNote(e: FormEvent) {
+    e.preventDefault();
+    if (!editingOrder) return;
+    setSavingOrder(true);
+    try {
+      const res = await updateCustomerOrder(editingOrder.id, { notes: orderNotes || null });
+      showToast(res.message, "success");
+      setEditingOrder(null);
+      loadOrders();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to update order.", "error");
+    } finally {
+      setSavingOrder(false);
+    }
+  }
+
+  async function handleCancelOrder(o: CustomerOrder) {
+    if (!window.confirm(`Cancel order ${o.order_number}?`)) return;
+    try {
+      const res = await updateCustomerOrder(o.id, { status: "cancelled" });
+      showToast(res.message, "success");
+      loadOrders();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to cancel order.", "error");
+    }
+  }
+
+  async function handleDeleteOrder(o: CustomerOrder) {
+    if (!window.confirm(`Delete order ${o.order_number}?`)) return;
+    try {
+      const res = await deleteCustomerOrder(o.id);
+      showToast(res.message, "info");
+      loadOrders();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to delete order.", "error");
+    }
+  }
+
   const orderCols: Column<CustomerOrder>[] = [
     { key: "num", header: "Order #", sortValue: (o) => o.order_number, render: (o) => <span className="font-mono text-xs font-semibold">{o.order_number}</span> },
     { key: "date", header: "Date", sortValue: (o) => o.created_at, render: (o) => <span className="text-xs text-zinc-500">{new Date(o.created_at).toLocaleString()}</span> },
     { key: "total", header: "Total", align: "right", sortValue: (o) => Number(o.total_amount), render: (o) => <span className="font-mono font-semibold">${Number(o.total_amount).toFixed(2)}</span> },
-    { key: "status", header: "Status", sortValue: (o) => o.status, render: (o) => <StatusBadge label={o.status} tone={o.status === "completed" ? "success" : "warning"} /> },
+    { key: "notes", header: "Notes", render: (o) => <span className="text-xs text-zinc-500">{o.notes ?? "—"}</span> },
+    {
+      key: "status",
+      header: "Status",
+      sortValue: (o) => o.status,
+      render: (o) => (
+        <StatusBadge
+          label={o.status}
+          tone={o.status === "completed" ? "success" : o.status === "cancelled" ? "danger" : "warning"}
+        />
+      ),
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      render: (o) => (
+        <div className="inline-flex gap-1.5">
+          {o.status === "pending" && (
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setEditingOrder(o);
+                  setOrderNotes(o.notes ?? "");
+                }}
+                aria-label={`Edit ${o.order_number}`}
+                title="Edit Order Note"
+              >
+                <FiEdit2 className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => handleCancelOrder(o)}
+                aria-label={`Cancel ${o.order_number}`}
+                title="Cancel Order"
+              >
+                <FiX className="h-3.5 w-3.5" />
+              </Button>
+            </>
+          )}
+          {(o.status === "pending" || o.status === "cancelled") && (
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => handleDeleteOrder(o)}
+              aria-label={`Delete ${o.order_number}`}
+              title="Delete Order"
+            >
+              <FiTrash2 className="h-3.5 w-3.5" />
+            </Button>
+          )}
+        </div>
+      ),
+    },
   ];
 
   return (
@@ -188,6 +291,26 @@ export default function CustomerCatalogPage() {
           )}
         </>
       )}
+
+      <Modal
+        open={Boolean(editingOrder)}
+        onClose={() => setEditingOrder(null)}
+        title={`Edit Order ${editingOrder?.order_number ?? ""}`}
+        maxWidthClass="max-w-sm"
+      >
+        <form onSubmit={handleSaveOrderNote} className="flex flex-col gap-4">
+          <Input
+            label="Pickup Notes"
+            placeholder="Special pickup instructions..."
+            value={orderNotes}
+            onChange={(e) => setOrderNotes(e.target.value)}
+          />
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setEditingOrder(null)}>Cancel</Button>
+            <Button type="submit" disabled={savingOrder}>{savingOrder ? "Saving..." : "Save Note"}</Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

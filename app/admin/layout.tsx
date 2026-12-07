@@ -17,6 +17,7 @@ export default function AdminLayout({
   return (
     <RoleLayoutFrame
       allowedRoles={["super_admin", "admin"]}
+      allowCustomRoles
       basePath="/admin"
       defaultRedirect="/admin/dashboard"
       headerTitle="Admin Back-Office"

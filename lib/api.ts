@@ -1,6 +1,7 @@
 import type {
   ActiveShiftData,
   AuditLog,
+  BiometricDevice,
   Brand,
   Category,
   CheckoutResponse,
@@ -35,6 +36,7 @@ import type {
   ShiftZReport,
   StaffLeader,
   StockTransfer,
+  StockTransferLine,
   Supplier,
   SystemSettings,
   User,
@@ -331,6 +333,30 @@ export async function receiveStockTransfer(id: number) {
   return apiFetch<{ status: string; message: string }>(
     `/inventory/transfers/${id}/receive`,
     { method: "POST" }
+  );
+}
+
+export async function getStockTransfer(id: number) {
+  return apiFetch<{
+    status: string;
+    data: { transfer: StockTransfer; lines: StockTransferLine[] };
+  }>(`/inventory/transfers/${id}`);
+}
+
+export async function updateStockTransfer(
+  id: number,
+  payload: { to_outlet_id?: number; notes?: string | null }
+) {
+  return apiFetch<{ status: string; message: string }>(
+    `/inventory/transfers/${id}`,
+    { method: "PUT", body: JSON.stringify(payload) }
+  );
+}
+
+export async function deleteStockTransfer(id: number) {
+  return apiFetch<{ status: string; message: string }>(
+    `/inventory/transfers/${id}`,
+    { method: "DELETE" }
   );
 }
 
@@ -808,6 +834,33 @@ export async function updateRolePermissions(
   });
 }
 
+export async function createRole(payload: {
+  key: string;
+  name: string;
+  capabilities: string[];
+}) {
+  return apiFetch<{
+    status: string;
+    message: string;
+    data: RoleMatrix;
+    available_capabilities?: string[];
+  }>("/roles", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteRole(roleKey: string) {
+  return apiFetch<{
+    status: string;
+    message: string;
+    data: RoleMatrix;
+    available_capabilities?: string[];
+  }>(`/roles/${encodeURIComponent(roleKey)}`, {
+    method: "DELETE",
+  });
+}
+
 export async function createUser(payload: {
   name: string;
   email: string;
@@ -924,6 +977,40 @@ export async function receivePurchaseOrder(
       method: "POST",
       body: JSON.stringify(items ? { items } : {}),
     }
+  );
+}
+
+export async function updatePurchaseOrder(
+  id: number,
+  payload: {
+    outlet_id?: number;
+    supplier_id: number;
+    status?: "draft" | "ordered" | "cancelled";
+    expected_date?: string | null;
+    notes?: string | null;
+    items: Array<{ product_id: number; quantity: number; unit_cost: number }>;
+  }
+) {
+  return apiFetch<{ status: string; message: string }>(
+    `/purchase-orders/${id}`,
+    { method: "PUT", body: JSON.stringify(payload) }
+  );
+}
+
+export async function updatePurchaseOrderStatus(
+  id: number,
+  status: "ordered" | "cancelled"
+) {
+  return apiFetch<{ status: string; message: string }>(
+    `/purchase-orders/${id}/status`,
+    { method: "POST", body: JSON.stringify({ status }) }
+  );
+}
+
+export async function deletePurchaseOrder(id: number) {
+  return apiFetch<{ status: string; message: string }>(
+    `/purchase-orders/${id}`,
+    { method: "DELETE" }
   );
 }
 
@@ -1135,6 +1222,23 @@ export async function placeCustomerOrder(payload: {
   );
 }
 
+export async function updateCustomerOrder(
+  id: number,
+  payload: { notes?: string | null; status?: "pending" | "cancelled" }
+) {
+  return apiFetch<{ status: string; message: string; data: CustomerOrder }>(
+    `/customer/orders/${id}`,
+    { method: "PUT", body: JSON.stringify(payload) }
+  );
+}
+
+export async function deleteCustomerOrder(id: number) {
+  return apiFetch<{ status: string; message: string }>(
+    `/customer/orders/${id}`,
+    { method: "DELETE" }
+  );
+}
+
 // ---------- Fast Terminal PIN & Biometric Auth ----------
 export async function pinLogin(pin_code: string, outlet_id?: number) {
   const data = await apiFetch<{ status: string; user: User; token: string }>(
@@ -1173,6 +1277,19 @@ export async function registerBiometric(payload: {
   );
 }
 
+export async function listBiometrics() {
+  return apiFetch<{ status: string; data: BiometricDevice[] }>(
+    "/auth/biometrics"
+  );
+}
+
+export async function deleteBiometric(id: number) {
+  return apiFetch<{ status: string; message: string }>(
+    `/auth/biometrics/${id}`,
+    { method: "DELETE" }
+  );
+}
+
 // ---------- Product Batches / Lots / Serials ----------
 export async function getProductBatches(params?: {
   outlet_id?: number;
@@ -1207,6 +1324,34 @@ export async function createProductBatch(payload: {
   );
 }
 
+export async function updateProductBatch(
+  id: number,
+  payload: Partial<{
+    outlet_id: number;
+    batch_number: string;
+    lot_number: string | null;
+    serial_number: string | null;
+    quantity: number;
+    unit_cost: number;
+    manufactured_date: string | null;
+    expiry_date: string | null;
+    status: "active" | "depleted" | "expired" | "recalled";
+    notes: string | null;
+  }>
+) {
+  return apiFetch<{ status: string; message: string; data: ProductBatch }>(
+    `/inventory/batches/${id}`,
+    { method: "PUT", body: JSON.stringify(payload) }
+  );
+}
+
+export async function deleteProductBatch(id: number) {
+  return apiFetch<{ status: string; message: string }>(
+    `/inventory/batches/${id}`,
+    { method: "DELETE" }
+  );
+}
+
 // ---------- Gift Cards ----------
 export async function getGiftCards(q?: string) {
   return apiFetch<{ status: string; data: GiftCard[] }>(
@@ -1225,10 +1370,52 @@ export async function createGiftCard(payload: {
   code?: string;
   customer_id?: number | null;
   initial_balance: number;
+  currency?: "USD" | "KHR";
   expires_at?: string;
 }) {
   return apiFetch<{ status: string; message: string; data: GiftCard }>(
     "/gift-cards",
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}
+
+export async function updateGiftCard(
+  id: number,
+  payload: Partial<{
+    customer_id: number | null;
+    status: "active" | "inactive" | "disabled" | "expired" | "depleted";
+    expires_at: string | null;
+    currency: "USD" | "KHR";
+  }>
+) {
+  return apiFetch<{ status: string; message: string; data: GiftCard }>(
+    `/gift-cards/${id}`,
+    { method: "PUT", body: JSON.stringify(payload) }
+  );
+}
+
+export async function deleteGiftCard(id: number) {
+  return apiFetch<{ status: string; message: string }>(`/gift-cards/${id}`, {
+    method: "DELETE",
+  });
+}
+
+export async function topupGiftCard(
+  id: number,
+  payload: { amount: number; notes?: string }
+) {
+  return apiFetch<{ status: string; message: string; data: GiftCard }>(
+    `/gift-cards/${id}/topup`,
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}
+
+export async function redeemGiftCard(
+  id: number,
+  payload: { amount: number; sale_id?: number; notes?: string }
+) {
+  return apiFetch<{ status: string; message: string; data: GiftCard }>(
+    `/gift-cards/${id}/redeem`,
     { method: "POST", body: JSON.stringify(payload) }
   );
 }

@@ -42,10 +42,12 @@ export default function AdminAuditLogsPage() {
   }, [loadData]);
 
   const columns: Column<AuditLog>[] = [
-    { key: "time", header: "Time", sortValue: (l) => l.created_at, render: (l) => <span className="text-xs text-zinc-500">{new Date(l.created_at).toLocaleString()}</span> },
-    { key: "user", header: "User", sortValue: (l) => l.user_name ?? "", render: (l) => <span className="font-medium">{l.user_name ?? "System"}</span> },
+    { key: "id", header: "ID", sticky: "left", stickyWidth: 72, sortValue: (l) => l.id, render: (l) => <span className="font-mono text-xs text-zinc-500">#{l.id}</span> },
+    { key: "user", header: "User", sticky: "left", stickyWidth: 160, sortValue: (l) => l.user_name ?? "", render: (l) => <span className="font-semibold text-zinc-900 dark:text-zinc-100">{l.user_name ?? "System"}</span> },
     { key: "action", header: "Action", sortValue: (l) => l.action, render: (l) => <StatusBadge label={l.action} tone="info" /> },
+    { key: "entity", header: "Entity", sortValue: (l) => l.entity_type ?? "", render: (l) => <span className="font-mono text-xs text-zinc-500">{l.entity_type ? `${l.entity_type}${l.entity_id ? ` #${l.entity_id}` : ""}` : "—"}</span> },
     { key: "desc", header: "Details", render: (l) => <span className="text-zinc-600 dark:text-zinc-300">{l.description ?? "—"}</span> },
+    { key: "time", header: "Time", sortValue: (l) => l.created_at, render: (l) => <span className="font-mono text-xs text-zinc-500">{new Date(l.created_at).toLocaleString()}</span> },
   ];
 
   return (

@@ -8,6 +8,21 @@ import { Footer } from "./nav/footer";
 import { Header } from "./nav/header";
 import type { UserRole } from "@/lib/types";
 
+const BUILT_IN_ROLES = new Set<string>([
+  "super_admin",
+  "admin",
+  "outlet_manager",
+  "supervisor",
+  "cashier",
+  "inventory_clerk",
+  "accountant",
+  "customer",
+]);
+
+export function isCustomRole(role?: string | null): boolean {
+  return Boolean(role && !BUILT_IN_ROLES.has(role));
+}
+
 export function getDefaultRouteForRole(role: UserRole): string {
   switch (role) {
     case "super_admin":
@@ -25,13 +40,15 @@ export function getDefaultRouteForRole(role: UserRole): string {
     case "customer":
       return "/customer/catalog";
     case "cashier":
-    default:
       return "/pos";
+    default:
+      return "/admin/dashboard";
   }
 }
 
 export function RoleLayoutFrame({
   allowedRoles,
+  allowCustomRoles = false,
   basePath,
   defaultRedirect,
   headerTitle,
@@ -39,6 +56,7 @@ export function RoleLayoutFrame({
   children,
 }: {
   allowedRoles: UserRole[];
+  allowCustomRoles?: boolean;
   basePath: string;
   defaultRedirect: string;
   headerTitle: string;
@@ -55,6 +73,9 @@ export function RoleLayoutFrame({
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [desktopOpen, setDesktopOpen] = useState(true);
+  const isAllowed = Boolean(
+    user && (hasRole(allowedRoles) || (allowCustomRoles && isCustomRole(user.role)))
+  );
 
   useEffect(() => {
     if (loading) return;
@@ -62,7 +83,7 @@ export function RoleLayoutFrame({
       router.replace("/login");
       return;
     }
-    if (!hasRole(allowedRoles)) {
+    if (!isAllowed) {
       router.replace(getDefaultRouteForRole(user.role));
       return;
     }
@@ -72,8 +93,7 @@ export function RoleLayoutFrame({
   }, [
     user,
     loading,
-    hasRole,
-    allowedRoles,
+    isAllowed,
     pathname,
     basePath,
     defaultRedirect,
@@ -88,7 +108,7 @@ export function RoleLayoutFrame({
     }
   }
 
-  if (loading || !user || !hasRole(allowedRoles)) {
+  if (loading || !user || !isAllowed) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-(--background) text-sm text-zinc-500">
         {t("Loading workspace...")}

@@ -78,18 +78,12 @@ export default function CustomerDisplayPage() {
       <section className="flex flex-col justify-between bg-gradient-to-br from-emerald-950 via-zinc-950 to-zinc-900 p-8 lg:col-span-5">
         <div>
           <div className="flex items-center gap-3">
-            {settings.store_logo_url ? (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
-                src={settings.store_logo_url}
-                alt={settings.store_name}
-                className="h-12 w-12 rounded-2xl bg-white p-1 object-contain"
-              />
-            ) : (
-              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-600 text-lg font-extrabold">
-                {(settings.store_name || "P").slice(0, 1).toUpperCase()}
-              </span>
-            )}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={settings.store_logo_url || "/logo/edc.svg"}
+              alt={settings.store_name || "POS Store"}
+              className="h-12 w-12 rounded-2xl bg-white p-1 object-contain"
+            />
             <div>
               <h1 className="text-2xl font-bold tracking-tight">
                 {settings.store_name || "POS Store"}

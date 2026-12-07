@@ -151,16 +151,13 @@ export default function AdminEmployeesPage() {
   }, [employees, empTypeFilter]);
 
   const empCols: Column<Employee>[] = [
-    { key: "code", header: "Code", sortValue: (e) => e.employee_code, render: (e) => <span className="font-mono text-xs text-zinc-500">{e.employee_code}</span> },
-    { key: "name", header: "Name", sortValue: (e) => e.full_name, render: (e) => <span className="font-medium">{e.full_name}</span> },
-    { key: "dept", header: "Department", sortValue: (e) => e.department_name ?? "", render: (e) => <span className="text-zinc-500">{e.department_name ?? "—"}</span> },
-    { key: "desig", header: "Designation", sortValue: (e) => e.designation, render: (e) => <span>{e.designation}</span> },
-    { key: "type", header: "Type", sortValue: (e) => e.employment_type, render: (e) => <span className="text-zinc-500">{e.employment_type}</span> },
-    { key: "status", header: "Status", sortValue: (e) => (e.is_active ? 1 : 0), render: (e) => <StatusBadge label={e.is_active ? "Active" : "Inactive"} tone={e.is_active ? "success" : "neutral"} /> },
+    { key: "code", header: "Code", sticky: "left", stickyWidth: 110, sortValue: (e) => e.employee_code, render: (e) => <span className="font-mono text-xs text-zinc-500">{e.employee_code}</span> },
+    { key: "name", header: "Name", sticky: "left", stickyWidth: 190, sortValue: (e) => e.full_name, render: (e) => <span className="font-semibold text-zinc-900 dark:text-zinc-100">{e.full_name}</span> },
     {
       key: "actions",
       header: "Actions",
-      align: "right",
+      sticky: "left",
+      stickyWidth: 110,
       render: (e) => (
         <div className="inline-flex gap-1.5">
           <Button variant="secondary" size="sm" onClick={() => openEditEmp(e)} aria-label={`Edit ${e.full_name}`} title="Edit"><FiEdit2 className="h-3.5 w-3.5" /></Button>
@@ -181,17 +178,25 @@ export default function AdminEmployeesPage() {
         </div>
       ),
     },
+    { key: "email", header: "Email", sortValue: (e) => e.email ?? "", render: (e) => <span className="text-zinc-500">{e.email ?? "—"}</span> },
+    { key: "phone", header: "Phone", render: (e) => <span className="text-zinc-500">{e.phone ?? "—"}</span> },
+    { key: "dept", header: "Department", sortValue: (e) => e.department_name ?? "", render: (e) => <span className="text-zinc-500">{e.department_name ?? "—"}</span> },
+    { key: "outlet", header: "Outlet", sortValue: (e) => e.outlet_name ?? "", render: (e) => <span className="text-zinc-500">{e.outlet_name ?? "—"}</span> },
+    { key: "desig", header: "Designation", sortValue: (e) => e.designation, render: (e) => <span>{e.designation}</span> },
+    { key: "type", header: "Type", sortValue: (e) => e.employment_type, render: (e) => <span className="text-zinc-500">{e.employment_type}</span> },
+    { key: "hire_date", header: "Hire Date", sortValue: (e) => e.hire_date ?? "", render: (e) => <span className="font-mono text-xs text-zinc-500">{e.hire_date ?? "—"}</span> },
+    { key: "salary", header: "Salary", align: "right", sortValue: (e) => Number(e.salary ?? 0), render: (e) => <span className="font-mono">{e.salary != null ? `$${Number(e.salary).toFixed(2)}` : "—"}</span> },
+    { key: "status", header: "Status", sortValue: (e) => (e.is_active ? 1 : 0), render: (e) => <StatusBadge label={e.is_active ? "Active" : "Inactive"} tone={e.is_active ? "success" : "neutral"} /> },
   ];
 
   const deptCols: Column<Department>[] = [
-    { key: "code", header: "Code", sortValue: (d) => d.code, render: (d) => <span className="font-mono text-xs text-zinc-500">{d.code}</span> },
-    { key: "name", header: "Name", sortValue: (d) => d.name, render: (d) => <span className="font-medium">{d.name}</span> },
-    { key: "desc", header: "Description", sortValue: (d) => d.description ?? "", render: (d) => <span className="text-zinc-500">{d.description ?? "—"}</span> },
-    { key: "count", header: "Employees", align: "right", sortValue: (d) => d.employees_count ?? 0, render: (d) => <span className="font-mono">{d.employees_count ?? 0}</span> },
+    { key: "code", header: "Code", sticky: "left", stickyWidth: 100, sortValue: (d) => d.code, render: (d) => <span className="font-mono text-xs text-zinc-500">{d.code}</span> },
+    { key: "name", header: "Name", sticky: "left", stickyWidth: 190, sortValue: (d) => d.name, render: (d) => <span className="font-semibold text-zinc-900 dark:text-zinc-100">{d.name}</span> },
     {
       key: "actions",
       header: "Actions",
-      align: "right",
+      sticky: "left",
+      stickyWidth: 110,
       render: (d) => (
         <div className="inline-flex gap-1.5">
           <Button
@@ -226,6 +231,8 @@ export default function AdminEmployeesPage() {
         </div>
       ),
     },
+    { key: "desc", header: "Description", sortValue: (d) => d.description ?? "", render: (d) => <span className="text-zinc-500">{d.description ?? "—"}</span> },
+    { key: "count", header: "Employees", align: "right", sortValue: (d) => d.employees_count ?? 0, render: (d) => <span className="font-mono">{d.employees_count ?? 0}</span> },
   ];
 
   return (

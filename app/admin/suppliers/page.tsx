@@ -100,15 +100,13 @@ export default function AdminSuppliersPage() {
   }
 
   const columns: Column<Supplier>[] = [
-    { key: "code", header: "Code", sortValue: (s) => s.code, render: (s) => <span className="font-mono text-xs text-zinc-500">{s.code}</span> },
-    { key: "name", header: "Company", sortValue: (s) => s.name, render: (s) => <span className="font-medium">{s.name}</span> },
-    { key: "contact", header: "Contact", sortValue: (s) => s.contact_name ?? "", render: (s) => <span className="text-zinc-500">{s.contact_name ?? "—"}</span> },
-    { key: "phone", header: "Phone", render: (s) => <span className="text-zinc-500">{s.phone ?? "—"}</span> },
-    { key: "email", header: "Email", render: (s) => <span className="text-zinc-500">{s.email ?? "—"}</span> },
+    { key: "code", header: "Code", sticky: "left", stickyWidth: 110, sortValue: (s) => s.code, render: (s) => <span className="font-mono text-xs text-zinc-500">{s.code}</span> },
+    { key: "name", header: "Company", sticky: "left", stickyWidth: 200, sortValue: (s) => s.name, render: (s) => <span className="font-semibold text-zinc-900 dark:text-zinc-100">{s.name}</span> },
     {
       key: "actions",
       header: "Actions",
-      align: "right",
+      sticky: "left",
+      stickyWidth: 110,
       render: (s) => (
         <div className="inline-flex gap-1.5">
           <Button variant="secondary" size="sm" onClick={() => openEdit(s)} aria-label={`Edit ${s.name}`} title="Edit">
@@ -120,6 +118,10 @@ export default function AdminSuppliersPage() {
         </div>
       ),
     },
+    { key: "contact", header: "Contact", sortValue: (s) => s.contact_name ?? "", render: (s) => <span className="text-zinc-500">{s.contact_name ?? "—"}</span> },
+    { key: "phone", header: "Phone", render: (s) => <span className="text-zinc-500">{s.phone ?? "—"}</span> },
+    { key: "email", header: "Email", render: (s) => <span className="text-zinc-500">{s.email ?? "—"}</span> },
+    { key: "address", header: "Address", render: (s) => <span className="inline-block max-w-[240px] truncate text-xs text-zinc-500">{s.address ?? "—"}</span> },
   ];
 
   return (

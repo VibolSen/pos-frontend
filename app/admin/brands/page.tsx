@@ -107,43 +107,26 @@ export default function AdminBrandsPage() {
 
   const columns: Column<Brand>[] = [
     {
+      key: "id",
+      header: "ID",
+      sticky: "left",
+      stickyWidth: 72,
+      sortValue: (b) => b.id,
+      render: (b) => <span className="font-mono text-xs text-zinc-500">#{b.id}</span>,
+    },
+    {
       key: "name",
       header: "Brand",
+      sticky: "left",
+      stickyWidth: 190,
       sortValue: (b) => b.name,
-      render: (b) => <span className="font-medium">{b.name}</span>,
-    },
-    {
-      key: "slug",
-      header: "Slug",
-      sortValue: (b) => b.slug,
-      render: (b) => (
-        <span className="font-mono text-xs text-zinc-500">{b.slug}</span>
-      ),
-    },
-    {
-      key: "status",
-      header: "Status",
-      sortValue: (b) => (b.is_active ? 1 : 0),
-      render: (b) => (
-        <StatusBadge
-          label={b.is_active ? "Active" : "Inactive"}
-          tone={b.is_active ? "success" : "neutral"}
-        />
-      ),
-    },
-    {
-      key: "products",
-      header: "Products",
-      align: "right",
-      sortValue: (b) => b.products_count ?? 0,
-      render: (b) => (
-        <span className="font-mono">{b.products_count ?? 0}</span>
-      ),
+      render: (b) => <span className="font-semibold text-zinc-900 dark:text-zinc-100">{b.name}</span>,
     },
     {
       key: "actions",
       header: "Actions",
-      align: "right",
+      sticky: "left",
+      stickyWidth: 110,
       render: (b) => (
         <div className="inline-flex gap-1.5">
           <Button
@@ -165,6 +148,43 @@ export default function AdminBrandsPage() {
             <FiTrash2 className="h-3.5 w-3.5" />
           </Button>
         </div>
+      ),
+    },
+    {
+      key: "slug",
+      header: "Slug",
+      sortValue: (b) => b.slug,
+      render: (b) => (
+        <span className="font-mono text-xs text-zinc-500">{b.slug}</span>
+      ),
+    },
+    {
+      key: "description",
+      header: "Description",
+      render: (b) => (
+        <span className="inline-block max-w-[240px] truncate text-xs text-zinc-500">
+          {b.description || "—"}
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      sortValue: (b) => (b.is_active ? 1 : 0),
+      render: (b) => (
+        <StatusBadge
+          label={b.is_active ? "Active" : "Inactive"}
+          tone={b.is_active ? "success" : "neutral"}
+        />
+      ),
+    },
+    {
+      key: "products",
+      header: "Products",
+      align: "right",
+      sortValue: (b) => b.products_count ?? 0,
+      render: (b) => (
+        <span className="font-mono">{b.products_count ?? 0}</span>
       ),
     },
   ];

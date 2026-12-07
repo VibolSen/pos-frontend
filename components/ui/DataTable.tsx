@@ -9,6 +9,9 @@ export interface Column<T> {
   key: string;
   header: string;
   align?: "left" | "right";
+  sticky?: "left" | "right";
+  stickyWidth?: number;
+  className?: string;
   sortValue?: (row: T) => string | number | null | undefined;
   render: (row: T) => ReactNode;
 }
@@ -164,6 +167,25 @@ export function DataTable<T>({
   }, [paginated, sortedData, safePage, pageSize]);
 
   const totalColumns = columns.length + (enableSelection ? 1 : 0);
+  const hasStickyColumns = columns.some((c) => Boolean(c.sticky));
+  const stickyLeftOffsets = useMemo(() => {
+    const offsets: Record<string, number> = {};
+    let currentLeft = enableSelection ? 48 : 0;
+    for (const col of columns) {
+      if (col.sticky === "left") {
+        offsets[col.key] = currentLeft;
+        currentLeft += col.stickyWidth ?? 160;
+      }
+    }
+    return offsets;
+  }, [columns, enableSelection]);
+  const lastLeftStickyKey = useMemo(() => {
+    let last: string | null = null;
+    for (const col of columns) {
+      if (col.sticky === "left") last = col.key;
+    }
+    return last;
+  }, [columns]);
 
   return (
     <div className="flex flex-col gap-3">
@@ -190,11 +212,18 @@ export function DataTable<T>({
       )}
 
       <div className="overflow-x-auto rounded-2xl border border-zinc-200/80 bg-white shadow-xs ring-1 ring-zinc-950/[0.03] dark:border-zinc-800/80 dark:bg-zinc-900 dark:ring-white/[0.04]">
-        <table className="w-full text-left text-sm">
+        <table className={`w-full text-left text-sm ${hasStickyColumns ? "border-separate border-spacing-0" : ""}`}>
           <thead className="border-b border-zinc-200/80 bg-zinc-50/80 text-[11px] font-semibold tracking-wider text-zinc-500 uppercase dark:border-zinc-800/80 dark:bg-zinc-900/60 dark:text-zinc-400">
             <tr>
               {enableSelection && (
-                <th className="w-10 px-4 py-3">
+                <th
+                  style={hasStickyColumns ? { left: 0, width: 48, minWidth: 48, maxWidth: 48 } : undefined}
+                  className={`w-12 border-b border-zinc-200/80 px-4 py-3 dark:border-zinc-800/80 ${
+                    hasStickyColumns
+                      ? "sticky z-30 bg-zinc-50 dark:bg-zinc-900"
+                      : ""
+                  }`}
+                >
                   <input
                     ref={headerCheckboxRef}
                     type="checkbox"
@@ -209,11 +238,36 @@ export function DataTable<T>({
               {columns.map((col) => {
                 const isSortable = Boolean(col.sortValue);
                 const isActive = sortKey === col.key;
+                const isLastLeft = col.key === lastLeftStickyKey;
+                const stickyLeftClass =
+                  col.sticky === "left"
+                    ? `sticky z-20 bg-zinc-50 dark:bg-zinc-900 ${
+                        isLastLeft
+                          ? "border-r border-zinc-200/80 shadow-[4px_0_8px_-4px_rgba(0,0,0,0.08)] dark:border-zinc-800"
+                          : ""
+                      }`
+                    : col.sticky === "right"
+                    ? "sticky right-0 z-20 bg-zinc-50 border-l border-zinc-200/80 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)] dark:bg-zinc-900 dark:border-zinc-800"
+                    : "";
+                const stickyStyle =
+                  col.sticky === "left"
+                    ? {
+                        left: stickyLeftOffsets[col.key] ?? 0,
+                        ...(col.stickyWidth
+                          ? { width: col.stickyWidth, minWidth: col.stickyWidth }
+                          : {}),
+                      }
+                    : undefined;
 
                 return (
                   <th
                     key={col.key}
-                    className={`px-4 py-3 ${col.align === "right" ? "text-right" : ""}`}
+                    style={stickyStyle}
+                    className={`border-b border-zinc-200/80 px-4 py-3 dark:border-zinc-800/80 ${
+                      hasStickyColumns ? "whitespace-nowrap" : ""
+                    } ${col.align === "right" ? "text-right" : ""} ${stickyLeftClass} ${
+                      col.className ?? ""
+                    }`}
                   >
                     {isSortable ? (
                       <button
@@ -268,14 +322,25 @@ export function DataTable<T>({
                 return (
                   <tr
                     key={key}
-                    className={
+                    className={`group ${
                       isSelected
                         ? "bg-emerald-50/50 dark:bg-emerald-950/20"
                         : "hover:bg-zinc-50/60 dark:hover:bg-zinc-800/40"
-                    }
+                    }`}
                   >
                     {enableSelection && (
-                      <td className="w-10 px-4 py-3">
+                      <td
+                        style={hasStickyColumns ? { left: 0, width: 48, minWidth: 48, maxWidth: 48 } : undefined}
+                        className={`w-12 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800 ${
+                          hasStickyColumns
+                            ? `sticky z-20 ${
+                                isSelected
+                                  ? "bg-emerald-50 dark:bg-emerald-950"
+                                  : "bg-white group-hover:bg-zinc-50 dark:bg-zinc-900 dark:group-hover:bg-zinc-800"
+                              }`
+                            : ""
+                        }`}
+                      >
                         <input
                           type="checkbox"
                           checked={isSelected}
@@ -285,14 +350,45 @@ export function DataTable<T>({
                         />
                       </td>
                     )}
-                    {columns.map((col) => (
-                      <td
-                        key={col.key}
-                        className={`px-4 py-3 ${col.align === "right" ? "text-right" : ""}`}
-                      >
-                        {col.render(row)}
-                      </td>
-                    ))}
+                    {columns.map((col) => {
+                      const stickyBg = isSelected
+                        ? "bg-emerald-50 dark:bg-emerald-950"
+                        : "bg-white group-hover:bg-zinc-50 dark:bg-zinc-900 dark:group-hover:bg-zinc-800";
+                      const isLastLeft = col.key === lastLeftStickyKey;
+                      const stickyCellClass =
+                        col.sticky === "left"
+                          ? `sticky z-10 ${stickyBg} ${
+                              isLastLeft
+                                ? "border-r border-zinc-200/80 shadow-[4px_0_8px_-4px_rgba(0,0,0,0.08)] dark:border-zinc-800"
+                                : ""
+                            }`
+                          : col.sticky === "right"
+                          ? `sticky right-0 z-10 ${stickyBg} border-l border-zinc-200/80 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)] dark:border-zinc-800`
+                          : "";
+                      const stickyStyle =
+                        col.sticky === "left"
+                          ? {
+                              left: stickyLeftOffsets[col.key] ?? 0,
+                              ...(col.stickyWidth
+                                ? { width: col.stickyWidth, minWidth: col.stickyWidth }
+                                : {}),
+                            }
+                          : undefined;
+
+                      return (
+                        <td
+                          key={col.key}
+                          style={stickyStyle}
+                          className={`border-b border-zinc-200 px-4 py-3 dark:border-zinc-800 ${
+                            hasStickyColumns ? "whitespace-nowrap" : ""
+                          } ${col.align === "right" ? "text-right" : ""} ${stickyCellClass} ${
+                            col.className ?? ""
+                          }`}
+                        >
+                          {col.render(row)}
+                        </td>
+                      );
+                    })}
                   </tr>
                 );
               })

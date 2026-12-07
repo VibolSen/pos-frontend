@@ -30,6 +30,7 @@ import {
 } from "react-icons/fi";
 import { useAuth } from "@/components/AuthProvider";
 import { usePreferences } from "@/components/PreferencesProvider";
+import { isCustomRole } from "@/components/RoleLayoutFrame";
 import { useSettings } from "@/components/SettingsProvider";
 import { StatusBadge } from "@/components/StatusBadge";
 import type { UserRole } from "@/lib/types";
@@ -274,18 +275,12 @@ export function SidebarFrame({
             title={displayBrand}
             className="flex items-center gap-2.5 truncate text-base font-bold tracking-tight"
           >
-            {settings.store_logo_url ? (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
-                src={settings.store_logo_url}
-                alt={displayBrand}
-                className="h-8 w-8 shrink-0 rounded-xl object-contain bg-white p-0.5 shadow-xs"
-              />
-            ) : (
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-xs font-extrabold text-white shadow-xs">
-                {displayBrand.slice(0, 1).toUpperCase()}
-              </span>
-            )}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={settings.store_logo_url || "/logo/edc.svg"}
+              alt={displayBrand}
+              className="h-8 w-8 shrink-0 rounded-xl bg-white p-0.5 object-contain shadow-xs"
+            />
             <span className={desktopOpen ? "truncate" : "lg:hidden"}>{displayBrand}</span>
           </Link>
           <button
@@ -301,8 +296,12 @@ export function SidebarFrame({
         <nav className="flex-1 space-y-4 overflow-y-auto px-2.5 py-3">
           {groups.map((group) => {
             const visibleItems = group.items.filter((item) => {
-              if (!hasRole(item.roles)) return false;
               const required = getRequiredPermissionsForHref(item.href);
+              if (isCustomRole(user?.role)) {
+                if (!required) return true;
+                return required.some((cap) => hasPermission(cap));
+              }
+              if (!hasRole(item.roles)) return false;
               if (!required || !user?.capabilities) return true;
               return required.some((cap) => hasPermission(cap));
             });

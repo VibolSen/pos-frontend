@@ -1,4 +1,4 @@
-export type UserRole =
+export type BuiltInRole =
   | "super_admin"
   | "admin"
   | "outlet_manager"
@@ -8,6 +8,8 @@ export type UserRole =
   | "accountant"
   | "customer";
 
+export type UserRole = BuiltInRole | (string & {});
+
 export interface User {
   id: number;
   name: string;
@@ -16,8 +18,13 @@ export interface User {
   capabilities?: string[];
   outlet_id: number | null;
   outlet_name?: string | null;
+  outlet_code?: string | null;
   is_active?: boolean;
+  has_pin?: boolean;
+  biometrics_count?: number;
+  email_verified_at?: string | null;
   created_at?: string;
+  updated_at?: string;
 }
 
 export interface RoleMatrix {
@@ -635,6 +642,23 @@ export interface ProductBatch {
   created_at: string;
 }
 
+export interface StockTransferLine {
+  id: number;
+  transfer_id: number;
+  product_id: number;
+  product_name?: string;
+  sku?: string;
+  quantity: number;
+}
+
+export interface BiometricDevice {
+  id: number;
+  credential_id: string;
+  device_name: string | null;
+  last_used_at: string | null;
+  created_at: string;
+}
+
 export interface GiftCard {
   id: number;
   code: string;
@@ -643,7 +667,7 @@ export interface GiftCard {
   initial_balance: string | number;
   current_balance: string | number;
   currency: "USD" | "KHR";
-  status: "active" | "depleted" | "disabled" | "expired";
+  status: "active" | "depleted" | "disabled" | "inactive" | "expired";
   expires_at?: string | null;
   created_at: string;
 }

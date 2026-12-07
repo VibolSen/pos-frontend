@@ -74,14 +74,35 @@ export default function AdminShiftsPage() {
     {
       key: "id",
       header: "Shift",
+      sticky: "left",
+      stickyWidth: 80,
       sortValue: (s) => s.id,
       render: (s) => <span className="font-mono text-xs font-semibold">#{s.id}</span>,
     },
     {
       key: "cashier",
       header: "Cashier",
+      sticky: "left",
+      stickyWidth: 160,
       sortValue: (s) => s.cashier_name ?? "",
-      render: (s) => <span className="font-medium">{s.cashier_name ?? `User #${s.user_id}`}</span>,
+      render: (s) => <span className="font-semibold text-zinc-900 dark:text-zinc-100">{s.cashier_name ?? `User #${s.user_id}`}</span>,
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      sticky: "left",
+      stickyWidth: 84,
+      render: (s) => (
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => openZReport(s.id)}
+          aria-label={`Z-Report for Shift #${s.id}`}
+          title="View Z-Report"
+        >
+          <FiEye className="h-3.5 w-3.5" />
+        </Button>
+      ),
     },
     {
       key: "outlet",
@@ -93,7 +114,20 @@ export default function AdminShiftsPage() {
       key: "opened",
       header: "Opened",
       sortValue: (s) => s.opened_at,
-      render: (s) => <span className="text-xs text-zinc-500">{new Date(s.opened_at).toLocaleString()}</span>,
+      render: (s) => <span className="font-mono text-xs text-zinc-500">{new Date(s.opened_at).toLocaleString()}</span>,
+    },
+    {
+      key: "closed",
+      header: "Closed",
+      sortValue: (s) => s.closed_at ?? "",
+      render: (s) => <span className="font-mono text-xs text-zinc-500">{s.closed_at ? new Date(s.closed_at).toLocaleString() : "—"}</span>,
+    },
+    {
+      key: "opening_float",
+      header: "Opening Float",
+      align: "right",
+      sortValue: (s) => Number(s.opening_float),
+      render: (s) => <span className="font-mono">${Number(s.opening_float).toFixed(2)}</span>,
     },
     {
       key: "expected",
@@ -101,6 +135,13 @@ export default function AdminShiftsPage() {
       align: "right",
       sortValue: (s) => Number(s.expected_cash),
       render: (s) => <span className="font-mono">${Number(s.expected_cash).toFixed(2)}</span>,
+    },
+    {
+      key: "counted",
+      header: "Counted",
+      align: "right",
+      sortValue: (s) => (s.counted_cash !== null ? Number(s.counted_cash) : 0),
+      render: (s) => <span className="font-mono">{s.counted_cash !== null ? `$${Number(s.counted_cash).toFixed(2)}` : "—"}</span>,
     },
     {
       key: "variance",
@@ -134,22 +175,6 @@ export default function AdminShiftsPage() {
           label={s.status}
           tone={s.status === "open" ? "warning" : "success"}
         />
-      ),
-    },
-    {
-      key: "actions",
-      header: "Actions",
-      align: "right",
-      render: (s) => (
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => openZReport(s.id)}
-          aria-label={`Z-Report for Shift #${s.id}`}
-          title="View Z-Report"
-        >
-          <FiEye className="h-3.5 w-3.5" />
-        </Button>
       ),
     },
   ];

@@ -114,10 +114,48 @@ export default function AdminCategoriesPage() {
 
   const columns: Column<Category>[] = [
     {
+      key: "id",
+      header: "ID",
+      sticky: "left",
+      stickyWidth: 72,
+      sortValue: (cat) => cat.id,
+      render: (cat) => <span className="font-mono text-xs text-zinc-500">#{cat.id}</span>,
+    },
+    {
       key: "name",
       header: "Name",
+      sticky: "left",
+      stickyWidth: 190,
       sortValue: (cat) => cat.name,
-      render: (cat) => <span className="font-medium">{cat.name}</span>,
+      render: (cat) => <span className="font-semibold text-zinc-900 dark:text-zinc-100">{cat.name}</span>,
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      sticky: "left",
+      stickyWidth: 110,
+      render: (cat) => (
+        <div className="inline-flex gap-1.5">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => openEdit(cat)}
+            aria-label={`Edit ${cat.name}`}
+            title="Edit"
+          >
+            <FiEdit2 className="h-3.5 w-3.5" />
+          </Button>
+          <Button
+            variant="danger"
+            size="sm"
+            onClick={() => handleDelete(cat.id)}
+            aria-label={`Delete ${cat.name}`}
+            title="Delete"
+          >
+            <FiTrash2 className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      ),
     },
     {
       key: "slug",
@@ -142,33 +180,6 @@ export default function AdminCategoriesPage() {
       sortValue: (cat) => cat.products_count ?? 0,
       render: (cat) => (
         <span className="font-mono">{cat.products_count ?? 0}</span>
-      ),
-    },
-    {
-      key: "actions",
-      header: "Actions",
-      align: "right",
-      render: (cat) => (
-        <div className="inline-flex gap-1.5">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => openEdit(cat)}
-            aria-label={`Edit ${cat.name}`}
-            title="Edit"
-          >
-            <FiEdit2 className="h-3.5 w-3.5" />
-          </Button>
-          <Button
-            variant="danger"
-            size="sm"
-            onClick={() => handleDelete(cat.id)}
-            aria-label={`Delete ${cat.name}`}
-            title="Delete"
-          >
-            <FiTrash2 className="h-3.5 w-3.5" />
-          </Button>
-        </div>
       ),
     },
   ];
