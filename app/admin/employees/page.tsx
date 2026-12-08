@@ -2,12 +2,12 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
-import { FiDownload, FiEdit2, FiPlus, FiTrash2, FiUserX } from "react-icons/fi";
+import { FiDollarSign, FiDownload, FiEdit2, FiPlus, FiTrash2, FiUserCheck, FiUserX } from "react-icons/fi";
 import { useToast } from "@/components/ToastProvider";
 import { Button, DataTable, ImportExportBar, Input, Modal, PageHeader, Select, StatusBadge, TableToolbar, Textarea, type Column } from "@/components/ui";
-import { createDepartment, createEmployee, deleteDepartment, deleteEmployee, getDepartments, getEmployees, getOutlets, updateDepartment, updateEmployee } from "@/lib/api";
+import { createDepartment, createEmployee, deleteDepartment, deleteEmployee, getDepartments, getEmployees, getOutlets, getUsers, postEmployeePayroll, updateDepartment, updateEmployee } from "@/lib/api";
 import { exportToExcel } from "@/lib/spreadsheet";
-import type { Department, Employee, Outlet } from "@/lib/types";
+import type { Department, Employee, Outlet, User } from "@/lib/types";
 
 export default function AdminEmployeesPage() {
   const pathname = usePathname();
@@ -17,6 +17,7 @@ export default function AdminEmployeesPage() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [outlets, setOutlets] = useState<Outlet[]>([]);
+  const [users, setUsers] = useState<User[]>([]);
   const [search, setSearch] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState("");
   const [empTypeFilter, setEmpTypeFilter] = useState("");
@@ -32,9 +33,15 @@ export default function AdminEmployeesPage() {
   const [empPhone, setEmpPhone] = useState("");
   const [empDeptId, setEmpDeptId] = useState("");
   const [empOutletId, setEmpOutletId] = useState("");
+  const [empUserId, setEmpUserId] = useState("");
   const [designation, setDesignation] = useState("Cashier");
   const [employmentType, setEmploymentType] = useState<"Full-time" | "Part-time" | "Contract">("Full-time");
   const [salary, setSalary] = useState("0");
+
+  const [payrollOpen, setPayrollOpen] = useState(false);
+  const [payrollEmp, setPayrollEmp] = useState<Employee | null>(null);
+  const [payrollMonth, setPayrollMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [payrollDate, setPayrollDate] = useState(() => new Date().toISOString().slice(0, 10));
 
   const [deptModalOpen, setDeptModalOpen] = useState(false);
   const [editingDept, setEditingDept] = useState<Department | null>(null);
@@ -46,14 +53,16 @@ export default function AdminEmployeesPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [empRes, deptRes, outRes] = await Promise.all([
+      const [empRes, deptRes, outRes, userRes] = await Promise.all([
         getEmployees({ q: search || undefined, department_id: departmentFilter || undefined }),
         getDepartments(search || undefined),
         getOutlets(),
+        getUsers().catch(() => ({ data: [] as User[] })),
       ]);
       setEmployees(empRes.data);
       setDepartments(deptRes.data);
       setOutlets(outRes.data);
+      setUsers(userRes.data);
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Failed to load HRM data.", "error");
     } finally {
@@ -74,6 +83,7 @@ export default function AdminEmployeesPage() {
     setEmpPhone("");
     setEmpDeptId("");
     setEmpOutletId(outlets[0] ? String(outlets[0].id) : "1");
+    setEmpUserId("");
     setDesignation("Cashier");
     setEmploymentType("Full-time");
     setSalary("0");
@@ -88,6 +98,7 @@ export default function AdminEmployeesPage() {
     setEmpPhone(e.phone ?? "");
     setEmpDeptId(e.department_id ? String(e.department_id) : "");
     setEmpOutletId(e.outlet_id ? String(e.outlet_id) : "");
+    setEmpUserId(e.user_id ? String(e.user_id) : "");
     setDesignation(e.designation);
     setEmploymentType((e.employment_type as "Full-time" | "Part-time" | "Contract") || "Full-time");
     setSalary(String(e.salary ?? 0));
@@ -105,6 +116,7 @@ export default function AdminEmployeesPage() {
         phone: empPhone || undefined,
         department_id: empDeptId ? Number(empDeptId) : null,
         outlet_id: empOutletId ? Number(empOutletId) : null,
+        user_id: empUserId ? Number(empUserId) : null,
         designation,
         employment_type: employmentType,
         salary: Number(salary) || 0,
@@ -120,6 +132,25 @@ export default function AdminEmployeesPage() {
       loadData();
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Failed to save employee.", "error");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handlePostPayroll(ev: FormEvent) {
+    ev.preventDefault();
+    setSaving(true);
+    try {
+      const res = await postEmployeePayroll({
+        payroll_month: payrollMonth,
+        expense_date: payrollDate,
+        employee_id: payrollEmp?.id,
+      });
+      showToast(res.message, "success");
+      setPayrollOpen(false);
+      setPayrollEmp(null);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to post payroll.", "error");
     } finally {
       setSaving(false);
     }
@@ -157,17 +188,34 @@ export default function AdminEmployeesPage() {
       key: "actions",
       header: "Actions",
       sticky: "left",
-      stickyWidth: 110,
+      stickyWidth: 145,
       render: (e) => (
         <div className="inline-flex gap-1.5">
           <Button variant="secondary" size="sm" onClick={() => openEditEmp(e)} aria-label={`Edit ${e.full_name}`} title="Edit"><FiEdit2 className="h-3.5 w-3.5" /></Button>
+          {Boolean(e.is_active) && Number(e.salary ?? 0) > 0 && (
+            <Button
+              variant="success"
+              size="sm"
+              onClick={() => {
+                setPayrollEmp(e);
+                setPayrollOpen(true);
+              }}
+              aria-label={`Post salary for ${e.full_name}`}
+              title="Post Salary to Expenses"
+            >
+              <FiDollarSign className="h-3.5 w-3.5" />
+            </Button>
+          )}
           <Button
             variant="danger"
             size="sm"
             onClick={async () => {
-              if (!confirm("Deactivate employee?")) return;
-              await deleteEmployee(e.id);
-              showToast("Employee deactivated.", "info");
+              const msg = e.user_id
+                ? `Deactivate ${e.full_name}? Their linked POS login (${e.user_email ?? "user"}) will also be disabled.`
+                : `Deactivate ${e.full_name}?`;
+              if (!confirm(msg)) return;
+              const res = await deleteEmployee(e.id);
+              showToast(res.message, "info");
               loadData();
             }}
             aria-label={`Deactivate ${e.full_name}`}
@@ -177,6 +225,36 @@ export default function AdminEmployeesPage() {
           </Button>
         </div>
       ),
+    },
+    {
+      key: "pos_account",
+      header: "POS Account",
+      sortValue: (e) => e.user_email ?? "",
+      render: (e) =>
+        e.user_id ? (
+          <div className="flex items-center gap-1.5">
+            <FiUserCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+            <div className="min-w-0">
+              <p className="truncate text-xs font-medium text-zinc-900 dark:text-zinc-100">{e.user_email}</p>
+              <p className="text-[11px] capitalize text-zinc-500">{(e.user_role ?? "").replace("_", " ")}</p>
+            </div>
+          </div>
+        ) : (
+          <StatusBadge label="HR Only" tone="neutral" />
+        ),
+    },
+    {
+      key: "performance",
+      header: "Shifts / Sales",
+      sortValue: (e) => Number(e.total_sales ?? 0),
+      render: (e) =>
+        e.user_id ? (
+          <span className="font-mono text-xs text-zinc-700 dark:text-zinc-300">
+            {e.shifts_count ?? 0} shifts · ${Number(e.total_sales ?? 0).toFixed(2)}
+          </span>
+        ) : (
+          <span className="text-xs text-zinc-400">—</span>
+        ),
     },
     { key: "email", header: "Email", sortValue: (e) => e.email ?? "", render: (e) => <span className="text-zinc-500">{e.email ?? "—"}</span> },
     { key: "phone", header: "Phone", render: (e) => <span className="text-zinc-500">{e.phone ?? "—"}</span> },
@@ -267,6 +345,18 @@ export default function AdminEmployeesPage() {
               }
               onImported={loadData}
             />
+            {tab === "employees" && (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setPayrollEmp(null);
+                  setPayrollOpen(true);
+                }}
+              >
+                <FiDollarSign className="h-4 w-4" />
+                <span>Post Payroll</span>
+              </Button>
+            )}
             <Button
               onClick={() => {
                 if (tab === "employees") openCreateEmp();
@@ -479,6 +569,14 @@ export default function AdminEmployeesPage() {
             </Select>
             <Input label="Salary" type="number" min="0" step="0.01" value={salary} onChange={(e) => setSalary(e.target.value)} />
           </div>
+          <Select label="Linked POS User Account (optional)" value={empUserId} onChange={(e) => setEmpUserId(e.target.value)}>
+            <option value="">None (HR Only — no POS login)</option>
+            {users.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name} ({u.email} · {u.role.replace("_", " ")})
+              </option>
+            ))}
+          </Select>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setEmpModalOpen(false)}>Cancel</Button>
             <Button type="submit" disabled={saving}>{saving ? "Saving..." : "Save"}</Button>
@@ -494,6 +592,58 @@ export default function AdminEmployeesPage() {
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setDeptModalOpen(false)}>Cancel</Button>
             <Button type="submit" disabled={saving}>{saving ? "Saving..." : "Save"}</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={payrollOpen}
+        onClose={() => {
+          setPayrollOpen(false);
+          setPayrollEmp(null);
+        }}
+        title={payrollEmp ? `Post Salary — ${payrollEmp.full_name}` : "Post Monthly Payroll to Expenses"}
+        subtitle={
+          payrollEmp
+            ? `Amount: $${Number(payrollEmp.salary).toFixed(2)} (${payrollEmp.employee_code})`
+            : `Posts salaries for all active employees (${employees.filter((e) => Boolean(e.is_active) && Number(e.salary) > 0).length} eligible · $${employees
+                .filter((e) => Boolean(e.is_active) && Number(e.salary) > 0)
+                .reduce((sum, e) => sum + Number(e.salary), 0)
+                .toFixed(2)} total)`
+        }
+        maxWidthClass="max-w-sm"
+      >
+        <form onSubmit={handlePostPayroll} className="flex flex-col gap-4">
+          <Input
+            label="Payroll Month"
+            type="month"
+            required
+            value={payrollMonth}
+            onChange={(e) => setPayrollMonth(e.target.value)}
+          />
+          <Input
+            label="Expense Date"
+            type="date"
+            required
+            value={payrollDate}
+            onChange={(e) => setPayrollDate(e.target.value)}
+          />
+          <p className="text-xs text-zinc-500">
+            Creates Payroll entries in Expenses (duplicate postings for the same month are automatically skipped).
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setPayrollOpen(false);
+                setPayrollEmp(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? "Posting..." : "Post to Expenses"}
+            </Button>
           </div>
         </form>
       </Modal>

@@ -232,6 +232,24 @@ export default function AdminUsersPage() {
       render: (u) => <StatusBadge label={u.role} tone="info" />,
     },
     {
+      key: "employee",
+      header: "HR Employee",
+      sortValue: (u) => u.employee_code ?? "",
+      render: (u) =>
+        u.employee_code ? (
+          <div className="min-w-0">
+            <p className="font-mono text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+              {u.employee_code}
+            </p>
+            <p className="truncate text-[11px] text-zinc-500">
+              {[u.employee_designation, u.department_name].filter(Boolean).join(" · ") || "Linked"}
+            </p>
+          </div>
+        ) : (
+          <StatusBadge label="Unlinked" tone="neutral" />
+        ),
+    },
+    {
       key: "outlet",
       header: "Outlet",
       sortValue: (u) => u.outlet_name ?? `Outlet #${u.outlet_id ?? 1}`,

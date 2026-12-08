@@ -19,6 +19,10 @@ export interface User {
   outlet_id: number | null;
   outlet_name?: string | null;
   outlet_code?: string | null;
+  employee_id?: number | null;
+  employee_code?: string | null;
+  employee_designation?: string | null;
+  department_name?: string | null;
   is_active?: boolean;
   has_pin?: boolean;
   biometrics_count?: number;
@@ -269,6 +273,14 @@ export interface Employee {
   department_name: string | null;
   outlet_id: number | null;
   outlet_name: string | null;
+  user_id?: number | null;
+  user_name?: string | null;
+  user_email?: string | null;
+  user_role?: string | null;
+  user_is_active?: boolean | number | null;
+  shifts_count?: number;
+  sales_count?: number;
+  total_sales?: number;
   created_at?: string;
 }
 

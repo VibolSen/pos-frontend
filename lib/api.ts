@@ -762,6 +762,7 @@ export async function createEmployee(payload: {
   phone?: string;
   department_id?: number | null;
   outlet_id?: number | null;
+  user_id?: number | null;
   designation: string;
   employment_type: "Full-time" | "Part-time" | "Contract";
   hire_date?: string;
@@ -782,6 +783,7 @@ export async function updateEmployee(
     phone?: string;
     department_id?: number | null;
     outlet_id?: number | null;
+    user_id?: number | null;
     designation: string;
     employment_type: "Full-time" | "Part-time" | "Contract";
     hire_date?: string;
@@ -790,6 +792,22 @@ export async function updateEmployee(
 ) {
   return apiFetch<{ status: string; message: string }>(`/employees/${id}`, {
     method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function postEmployeePayroll(payload: {
+  payroll_month: string;
+  expense_date?: string;
+  employee_id?: number;
+  outlet_id?: number;
+}) {
+  return apiFetch<{
+    status: string;
+    message: string;
+    data: { posted: number; skipped: number; total_amount: number };
+  }>("/employees/post-payroll", {
+    method: "POST",
     body: JSON.stringify(payload),
   });
 }

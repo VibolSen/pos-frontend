@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { FiKey, FiMonitor, FiStar } from "react-icons/fi";
+import { FiCreditCard, FiDollarSign, FiKey, FiMonitor, FiPercent, FiSmartphone, FiStar, FiTag, FiUser, FiX } from "react-icons/fi";
 import { useAuth } from "@/components/AuthProvider";
 import { usePreferences } from "@/components/PreferencesProvider";
 import {
@@ -11,6 +11,7 @@ import {
   useSettings,
 } from "@/components/SettingsProvider";
 import { useToast } from "@/components/ToastProvider";
+import { Modal } from "@/components/Modal";
 import { PinOverrideModal } from "@/components/PinOverrideModal";
 import { EmvTerminalModal } from "@/components/pos/EmvTerminalModal";
 import { FastSwitchModal } from "@/components/pos/FastSwitchModal";
@@ -103,6 +104,8 @@ export default function PosTerminalPage() {
   });
   const [currency, setCurrency] = useState<"USD" | "KHR">("USD");
   const [checkingOut, setCheckingOut] = useState(false);
+  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [activeTool, setActiveTool] = useState<"customer" | "discount" | "promo" | "tax" | null>(null);
 
   const [heldCarts, setHeldCarts] = useState<HeldCart[]>([]);
   const [heldDrawerOpen, setHeldDrawerOpen] = useState(false);
@@ -520,6 +523,8 @@ export default function PosTerminalPage() {
         setCart([]);
         setDiscountInput("0");
         setTaxInput("0");
+        setPaymentModalOpen(false);
+        setActiveTool(null);
         showToast("Offline: Sale queued in IndexedDB for auto-sync.", "info");
         return;
       }
@@ -527,6 +532,8 @@ export default function PosTerminalPage() {
       const res = await submitSale(salePayload);
 
       setReceipt(res.data);
+      setPaymentModalOpen(false);
+      setActiveTool(null);
       setCart([]);
       setDiscountInput("0");
       setTaxInput("0");
@@ -582,6 +589,7 @@ export default function PosTerminalPage() {
       return;
     }
     if (!splitMode && tenderType === "card") {
+      setPaymentModalOpen(false);
       setEmvModalOpen(true);
       return;
     }
@@ -591,6 +599,39 @@ export default function PosTerminalPage() {
     }
     await finalizeCheckoutSubmission();
   }
+
+  function handleOpenPaymentModal() {
+    if (cart.length === 0) return;
+    if (requireOpenShift && !activeShift) {
+      showToast("Please open a shift before completing a sale.", "error");
+      setShiftModalOpen(true);
+      return;
+    }
+    if (discountTotal > subtotal) {
+      showToast("Discount cannot exceed subtotal.", "error");
+      return;
+    }
+    const maxCashierDiscountPct = Number(effectiveSettings.max_cashier_discount_pct ?? 10);
+    if (
+      isSettingEnabled(effectiveSettings.pin_required_discount, true) &&
+      !discountUnlocked &&
+      subtotal > 0 &&
+      (discountTotal / subtotal) * 100 > maxCashierDiscountPct
+    ) {
+      showToast(
+        `Discount exceeds ${maxCashierDiscountPct}% limit. Supervisor PIN required.`,
+        "error"
+      );
+      setPinModalOpen(true);
+      return;
+    }
+    setPaymentModalOpen(true);
+  }
+
+  const selectedCustomer = useMemo(
+    () => customers.find((c) => String(c.id) === selectedCustomerId) ?? null,
+    [customers, selectedCustomerId]
+  );
 
   return (
     <div className="grid min-h-[calc(100vh-3.5rem)] grid-cols-1 lg:h-[calc(100vh-3.5rem)] lg:grid-cols-12 lg:overflow-hidden">
@@ -795,7 +836,8 @@ export default function PosTerminalPage() {
 
       {/* Right: Cart & Checkout */}
       <aside className="flex flex-col justify-between bg-white p-4 lg:col-span-4 lg:h-full lg:overflow-hidden lg:p-6 dark:bg-zinc-900">
-        <div className="flex min-h-0 flex-1 flex-col gap-4">
+        <div className="flex min-h-0 flex-1 flex-col gap-3">
+          {/* Header */}
           <div className="flex items-center justify-between border-b border-zinc-200 pb-3 dark:border-zinc-800">
             <h2 className="text-base font-semibold">
               {t("Current Order")} ({cart.reduce((s, c) => s + c.qty, 0)})
@@ -820,6 +862,59 @@ export default function PosTerminalPage() {
             )}
           </div>
 
+          {/* Compact Customer Bar */}
+          <button
+            type="button"
+            onClick={() => setActiveTool((prev) => (prev === "customer" ? null : "customer"))}
+            className="flex w-full items-center justify-between rounded-xl border border-zinc-200 bg-zinc-50/80 px-3 py-2 text-left text-xs transition hover:border-emerald-400 dark:border-zinc-800 dark:bg-zinc-950/60 dark:hover:border-emerald-600"
+          >
+            <span className="flex items-center gap-2 font-medium text-zinc-700 dark:text-zinc-200">
+              <FiUser className="h-3.5 w-3.5 text-emerald-600" />
+              {selectedCustomer
+                ? `${selectedCustomer.name} (${selectedCustomer.loyalty_points} pts)`
+                : t("Walk-in Customer")}
+            </span>
+            <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+              {activeTool === "customer" ? t("Done") : t("Change")}
+            </span>
+          </button>
+
+          {activeTool === "customer" && (
+            <div className="space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-xs dark:border-zinc-800 dark:bg-zinc-950/80">
+              <select
+                value={selectedCustomerId}
+                onChange={(e) => {
+                  setSelectedCustomerId(e.target.value);
+                  setRedeemPoints("0");
+                }}
+                className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+              >
+                <option value="">{t("Walk-in Customer")}</option>
+                {customers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.loyalty_points} pts)
+                  </option>
+                ))}
+              </select>
+              {loyaltyEnabled && selectedCustomer && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-zinc-500">
+                    Redeem pts (${Number(effectiveSettings.loyalty_redeem_rate ?? 0.05).toFixed(2)}/pt):
+                  </span>
+                  <input
+                    type="number"
+                    min="0"
+                    max={selectedCustomer.loyalty_points ?? 0}
+                    value={redeemPoints}
+                    onChange={(e) => setRedeemPoints(e.target.value)}
+                    className="w-24 rounded-xl border border-zinc-300 bg-white px-2.5 py-1 font-mono text-sm dark:border-zinc-700 dark:bg-zinc-900"
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Spacious Cart Items List */}
           <div className="min-h-0 flex-1 overflow-y-auto pr-1">
             {cart.length === 0 ? (
               <p className="py-12 text-center text-sm text-zinc-400">
@@ -867,21 +962,67 @@ export default function PosTerminalPage() {
           </div>
         </div>
 
-        {/* Totals & Payment */}
-        <div className="mt-4 flex shrink-0 flex-col gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
-          <div className="grid grid-cols-2 gap-3 text-xs">
-            <div>
-              <div className="mb-1 flex items-center justify-between">
-                <label className="text-zinc-500">{t("Discount ($)")}</label>
-                {!discountUnlocked && (
-                  <button
-                    type="button"
-                    onClick={() => setPinModalOpen(true)}
-                    className="font-medium text-sky-600 hover:underline dark:text-sky-400"
-                  >
-                    {t("PIN Unlock")}
+        {/* Compact Adjustment Chips + Totals + Charge CTA */}
+        <div className="mt-3 flex shrink-0 flex-col gap-3 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+          {/* Action Chips */}
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setActiveTool((prev) => (prev === "discount" ? null : "discount"))}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                activeTool === "discount" || Number(discountInput) > 0
+                  ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                  : "border-zinc-200 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              }`}
+            >
+              <FiPercent className="h-3 w-3" />
+              <span>{Number(discountInput) > 0 ? `Discount -$${Number(discountInput).toFixed(2)}` : t("Discount")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTool((prev) => (prev === "promo" ? null : "promo"))}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                activeTool === "promo" || promoDiscount > 0
+                  ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                  : "border-zinc-200 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              }`}
+            >
+              <FiTag className="h-3 w-3" />
+              <span>{appliedPromoCode ? `Promo ${appliedPromoCode}` : t("Promo")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTool((prev) => (prev === "tax" ? null : "tax"))}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                activeTool === "tax" || Number(taxInput) > 0
+                  ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                  : "border-zinc-200 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              }`}
+            >
+              <FiDollarSign className="h-3 w-3" />
+              <span>{Number(taxInput) > 0 ? `Tax $${Number(taxInput).toFixed(2)}` : t("Tax")}</span>
+            </button>
+          </div>
+
+          {/* Expandable Inline Tool Drawer (only one open at a time) */}
+          {activeTool === "discount" && (
+            <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-2.5 text-xs dark:border-zinc-800 dark:bg-zinc-950/80">
+              <div className="mb-1.5 flex items-center justify-between">
+                <label className="font-medium text-zinc-600 dark:text-zinc-300">{t("Manual Discount ($)")}</label>
+                <div className="flex items-center gap-2">
+                  {!discountUnlocked && (
+                    <button
+                      type="button"
+                      onClick={() => setPinModalOpen(true)}
+                      className="font-medium text-sky-600 hover:underline dark:text-sky-400"
+                    >
+                      {t("PIN Unlock")}
+                    </button>
+                  )}
+                  <button type="button" onClick={() => setActiveTool(null)} className="text-zinc-400 hover:text-zinc-600">
+                    <FiX className="h-3.5 w-3.5" />
                   </button>
-                )}
+                </div>
               </div>
               <input
                 type="number"
@@ -890,262 +1031,61 @@ export default function PosTerminalPage() {
                 disabled={!discountUnlocked}
                 value={discountInput}
                 onChange={(e) => setDiscountInput(e.target.value)}
-                className="w-full rounded-xl border border-zinc-300 bg-transparent px-3 py-1.5 font-mono text-sm disabled:opacity-50 dark:border-zinc-700"
+                className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-1.5 font-mono text-sm disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900"
               />
             </div>
+          )}
 
-            <div>
-              <label className="mb-1 block text-zinc-500">{t("Tax ($)")}</label>
+          {activeTool === "promo" && (
+            <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-2.5 text-xs dark:border-zinc-800 dark:bg-zinc-950/80">
+              <div className="mb-1.5 flex items-center justify-between">
+                <label className="font-medium text-zinc-600 dark:text-zinc-300">{t("Promo Code")}</label>
+                <button type="button" onClick={() => setActiveTool(null)} className="text-zinc-400 hover:text-zinc-600">
+                  <FiX className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder={t("Promo code...")}
+                  value={promoCode}
+                  onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                  className="flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-1.5 font-mono text-sm dark:border-zinc-700 dark:bg-zinc-900"
+                />
+                <button
+                  type="button"
+                  onClick={handleApplyPromo}
+                  className="rounded-xl bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-500"
+                >
+                  {appliedPromoCode ? t("Applied") : t("Apply")}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {activeTool === "tax" && (
+            <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-2.5 text-xs dark:border-zinc-800 dark:bg-zinc-950/80">
+              <div className="mb-1.5 flex items-center justify-between">
+                <label className="font-medium text-zinc-600 dark:text-zinc-300">{t("Additional Tax ($)")}</label>
+                <button type="button" onClick={() => setActiveTool(null)} className="text-zinc-400 hover:text-zinc-600">
+                  <FiX className="h-3.5 w-3.5" />
+                </button>
+              </div>
               <input
                 type="number"
                 step="0.01"
                 min="0"
                 value={taxInput}
                 onChange={(e) => setTaxInput(e.target.value)}
-                className="w-full rounded-xl border border-zinc-300 bg-transparent px-3 py-1.5 font-mono text-sm dark:border-zinc-700"
+                className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-1.5 font-mono text-sm dark:border-zinc-700 dark:bg-zinc-900"
               />
             </div>
-          </div>
+          )}
 
-          <div className="space-y-2 text-xs">
-            <div>
-              <label className="mb-1 block text-zinc-500">{t("Customer (Loyalty)")}</label>
-              <select
-                value={selectedCustomerId}
-                onChange={(e) => {
-                  setSelectedCustomerId(e.target.value);
-                  setRedeemPoints("0");
-                }}
-                className="w-full rounded-xl border border-zinc-300 bg-transparent px-3 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-              >
-                <option value="">{t("Walk-in Customer")}</option>
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.loyalty_points} pts)
-                  </option>
-                ))}
-              </select>
-            </div>
-            {loyaltyEnabled && selectedCustomerId && (
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-zinc-500">
-                  Redeem pts (${Number(effectiveSettings.loyalty_redeem_rate ?? 0.05).toFixed(2)}/pt):
-                </span>
-                <input
-                  type="number"
-                  min="0"
-                  max={
-                    customers.find((c) => String(c.id) === selectedCustomerId)
-                      ?.loyalty_points ?? 0
-                  }
-                  value={redeemPoints}
-                  onChange={(e) => setRedeemPoints(e.target.value)}
-                  className="w-24 rounded-xl border border-zinc-300 bg-transparent px-2.5 py-1 font-mono text-sm dark:border-zinc-700"
-                />
-              </div>
-            )}
-            <div className="flex gap-2">
-              <input
-                type="text"
-                placeholder={t("Promo code...")}
-                value={promoCode}
-                onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-                className="flex-1 rounded-xl border border-zinc-300 bg-transparent px-3 py-1.5 font-mono text-sm dark:border-zinc-700"
-              />
-              <button
-                type="button"
-                onClick={handleApplyPromo}
-                className="rounded-xl border border-zinc-300 px-3 py-1.5 font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
-              >
-                {appliedPromoCode ? t("Applied") : t("Apply")}
-              </button>
-            </div>
-            {promoDiscount > 0 && (
-              <p className="text-emerald-600 dark:text-emerald-400">
-                Promo {appliedPromoCode ?? "Auto"}: -${promoDiscount.toFixed(2)}
-              </p>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 text-xs">
-            <div>
-              <label className="mb-1 block text-zinc-500">{t("Tender")}</label>
-              <select
-                value={tenderType}
-                onChange={(e) =>
-                  setTenderType(
-                    e.target.value as "cash" | "khqr" | "aba_payway" | "card" | "gift_card"
-                  )
-                }
-                className="w-full rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-              >
-                {enableCash && <option value="cash">{t("Cash")}</option>}
-                {enableKhqr && <option value="khqr">KHQR</option>}
-                {enableAba && <option value="aba_payway">ABA PayWay</option>}
-                <option value="card">EMV Card</option>
-                <option value="gift_card">Gift Card</option>
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-zinc-500">{t("Currency")}</label>
-              <select
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value as "USD" | "KHR")}
-                className="w-full rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-              >
-                <option value="USD">USD</option>
-                <option value="KHR">KHR</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="space-y-2 text-xs">
-            <div className="flex items-center justify-between">
-              {enableSplit ? (
-                <label className="flex items-center gap-2 font-medium text-zinc-600 dark:text-zinc-300">
-                  <input
-                    type="checkbox"
-                    checked={splitMode}
-                    onChange={(e) => setSplitMode(e.target.checked)}
-                    className="h-3.5 w-3.5 accent-emerald-600"
-                  />
-                  <span>{t("Split Tender")}</span>
-                </label>
-              ) : (
-                <span />
-              )}
-              {!splitMode && tenderType === "cash" && Number(cashTendered) > 0 && (
-                <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                  {t("Change")}: ${Math.max(0, Number(cashTendered) - grandTotal).toFixed(2)}
-                </span>
-              )}
-            </div>
-
-            {splitMode ? (
-              <div className="grid grid-cols-3 gap-2">
-                {enableCash && (
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    placeholder="Cash $"
-                    value={splitCash}
-                    onChange={(e) => setSplitCash(e.target.value)}
-                    className="rounded-xl border border-zinc-300 bg-transparent px-2.5 py-1.5 font-mono text-xs dark:border-zinc-700"
-                  />
-                )}
-                {enableKhqr && (
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    placeholder="KHQR $"
-                    value={splitKhqr}
-                    onChange={(e) => setSplitKhqr(e.target.value)}
-                    className="rounded-xl border border-zinc-300 bg-transparent px-2.5 py-1.5 font-mono text-xs dark:border-zinc-700"
-                  />
-                )}
-                {enableAba && (
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    placeholder="ABA $"
-                    value={splitAba}
-                    onChange={(e) => setSplitAba(e.target.value)}
-                    className="rounded-xl border border-zinc-300 bg-transparent px-2.5 py-1.5 font-mono text-xs dark:border-zinc-700"
-                  />
-                )}
-              </div>
-            ) : tenderType === "cash" ? (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="Cash tendered ($)"
-                  value={cashTendered}
-                  onChange={(e) => setCashTendered(e.target.value)}
-                  className="min-w-28 flex-1 rounded-xl border border-zinc-300 bg-transparent px-3 py-1.5 font-mono text-xs dark:border-zinc-700"
-                />
-                {quickCashAmounts.map((amt) => (
-                  <button
-                    key={amt}
-                    type="button"
-                    onClick={() => setCashTendered(String(amt))}
-                    className="rounded-lg border border-zinc-300 px-2 py-1 font-mono hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                  >
-                    ${amt}
-                  </button>
-                ))}
-              </div>
-            ) : tenderType === "gift_card" ? (
-              <div className="space-y-2">
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    placeholder="Gift card code (e.g. GC-XXXX)"
-                    value={giftCardCode}
-                    onChange={(e) => setGiftCardCode(e.target.value.toUpperCase())}
-                    className="flex-1 rounded-xl border border-zinc-300 bg-transparent px-3 py-1.5 font-mono text-xs dark:border-zinc-700"
-                  />
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      if (!giftCardCode.trim()) return;
-                      try {
-                        const res = await lookupGiftCard(giftCardCode.trim());
-                        setGiftCardInfo(res.data.card);
-                        showToast(
-                          `Gift card balance: $${Number(res.data.card.current_balance).toFixed(2)}`,
-                          "success"
-                        );
-                      } catch (err) {
-                        setGiftCardInfo(null);
-                        showToast(
-                          err instanceof Error ? err.message : "Gift card not found.",
-                          "error"
-                        );
-                      }
-                    }}
-                    className="rounded-xl border border-zinc-300 px-3 py-1.5 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                  >
-                    Check
-                  </button>
-                </div>
-                {giftCardInfo && (
-                  <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-                    Active Balance: ${Number(giftCardInfo.current_balance).toFixed(2)} ({giftCardInfo.status})
-                  </p>
-                )}
-              </div>
-            ) : (tenderType === "khqr" || tenderType === "aba_payway") && (effectiveSettings.khqr_qr_image_url || effectiveSettings.khqr_account_id) ? (
-              <div className="flex items-center gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-2.5 dark:border-zinc-800 dark:bg-zinc-900/60">
-                {effectiveSettings.khqr_qr_image_url && (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img
-                    src={effectiveSettings.khqr_qr_image_url}
-                    alt="KHQR Payment"
-                    className="h-14 w-14 rounded-lg border bg-white p-0.5 object-contain"
-                  />
-                )}
-                <div className="min-w-0 text-[11px]">
-                  <p className="font-semibold text-zinc-800 dark:text-zinc-200 truncate">
-                    {effectiveSettings.khqr_merchant_name || effectiveSettings.store_name}
-                  </p>
-                  {effectiveSettings.khqr_account_id && (
-                    <p className="font-mono text-zinc-500 truncate">
-                      {effectiveSettings.khqr_account_id}
-                    </p>
-                  )}
-                </div>
-              </div>
-            ) : null}
-          </div>
-
+          {/* Clean Totals Summary */}
           <div className="space-y-1 text-sm">
             {promoEval && promoEval.applied_promotions.length > 0 && (
-              <div className="mb-2 space-y-1 rounded-xl border border-emerald-200 bg-emerald-50/70 p-2.5 text-xs text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200">
+              <div className="mb-2 space-y-1 rounded-xl border border-emerald-200 bg-emerald-50/70 p-2 text-xs text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200">
                 <p className="font-semibold">{t("Auto-Applied Promos")}:</p>
                 {promoEval.applied_promotions.map((ap) => (
                   <div key={ap.id} className="flex justify-between">
@@ -1170,6 +1110,12 @@ export default function PosTerminalPage() {
               <span>{t("Subtotal")}</span>
               <span className="font-mono">${subtotal.toFixed(2)}</span>
             </div>
+            {discountTotal > 0 && (
+              <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
+                <span>{t("Discount")}</span>
+                <span className="font-mono">-${discountTotal.toFixed(2)}</span>
+              </div>
+            )}
             {taxTotal > 0 && (
               <div className="flex justify-between text-zinc-500">
                 <span>
@@ -1179,7 +1125,7 @@ export default function PosTerminalPage() {
                 <span className="font-mono">${taxTotal.toFixed(2)}</span>
               </div>
             )}
-            <div className="flex justify-between text-lg font-bold">
+            <div className="flex justify-between pt-1 text-lg font-bold">
               <span>{t("Grand Total")}</span>
               <span className="font-mono">
                 ${grandTotal.toFixed(2)}
@@ -1195,8 +1141,8 @@ export default function PosTerminalPage() {
           <button
             type="button"
             disabled={cart.length === 0 || checkingOut}
-            onClick={handleCheckout}
-            className="w-full rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50"
+            onClick={handleOpenPaymentModal}
+            className="w-full rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-500 active:scale-[0.99] disabled:opacity-50"
           >
             {checkingOut
               ? t("Processing Sale...")
@@ -1204,6 +1150,273 @@ export default function PosTerminalPage() {
           </button>
         </div>
       </aside>
+
+      {/* Stage 2: Dedicated Payment / Checkout Modal */}
+      <Modal
+        open={paymentModalOpen}
+        onClose={() => setPaymentModalOpen(false)}
+        title={t("Checkout & Payment")}
+        subtitle={`${cart.reduce((s, c) => s + c.qty, 0)} ${t("items")} · ${selectedCustomer ? selectedCustomer.name : t("Walk-in Customer")}`}
+        maxWidthClass="max-w-lg"
+      >
+        <div className="flex flex-col gap-5">
+          {/* Amount Due Header */}
+          <div className="flex items-center justify-between rounded-2xl border border-emerald-200/80 bg-emerald-50/70 px-5 py-4 text-zinc-900 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-zinc-50">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">{t("Amount Due")}</p>
+              <p className="font-mono text-3xl font-bold text-zinc-900 dark:text-zinc-50">${grandTotal.toFixed(2)}</p>
+              {(currency === "KHR" || dualCurrency) && (
+                <p className="font-mono text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                  {formatKhr(grandTotal, effectiveSettings)}
+                </p>
+              )}
+            </div>
+            <div className="flex rounded-xl border border-zinc-200 bg-white p-1 text-xs font-semibold shadow-2xs dark:border-zinc-800 dark:bg-zinc-900">
+              {(["USD", "KHR"] as const).map((curr) => (
+                <button
+                  key={curr}
+                  type="button"
+                  onClick={() => setCurrency(curr)}
+                  className={`rounded-lg px-3 py-1.5 transition ${
+                    currency === curr
+                      ? "bg-emerald-600 text-white shadow-2xs"
+                      : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                  }`}
+                >
+                  {curr}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Payment Method Tiles */}
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                {t("Payment Method")}
+              </span>
+              {enableSplit && (
+                <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                  <input
+                    type="checkbox"
+                    checked={splitMode}
+                    onChange={(e) => setSplitMode(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-emerald-600"
+                  />
+                  <span>{t("Split Tender")}</span>
+                </label>
+              )}
+            </div>
+
+            {!splitMode && (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {[
+                  enableCash ? { id: "cash" as const, label: t("Cash"), icon: FiDollarSign } : null,
+                  enableKhqr ? { id: "khqr" as const, label: "KHQR", icon: FiSmartphone } : null,
+                  enableAba ? { id: "aba_payway" as const, label: "ABA PayWay", icon: FiSmartphone } : null,
+                  { id: "card" as const, label: "EMV Card", icon: FiCreditCard },
+                  { id: "gift_card" as const, label: "Gift Card", icon: FiTag },
+                ]
+                  .filter((m): m is NonNullable<typeof m> => m !== null)
+                  .map(({ id, label, icon: Icon }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setTenderType(id)}
+                      className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${
+                        tenderType === id
+                          ? "border-emerald-600 bg-emerald-50 text-emerald-700 ring-2 ring-emerald-500/20 dark:border-emerald-500 dark:bg-emerald-950/40 dark:text-emerald-300"
+                          : "border-zinc-200 text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                      <span>{label}</span>
+                    </button>
+                  ))}
+              </div>
+            )}
+          </div>
+
+          {/* Tender-Specific Controls */}
+          {splitMode ? (
+            <div className="grid grid-cols-3 gap-2.5">
+              {enableCash && (
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-500">Cash ($)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="0.00"
+                    value={splitCash}
+                    onChange={(e) => setSplitCash(e.target.value)}
+                    className="w-full rounded-xl border border-zinc-300 bg-transparent px-3 py-2 font-mono text-sm dark:border-zinc-700"
+                  />
+                </div>
+              )}
+              {enableKhqr && (
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-500">KHQR ($)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="0.00"
+                    value={splitKhqr}
+                    onChange={(e) => setSplitKhqr(e.target.value)}
+                    className="w-full rounded-xl border border-zinc-300 bg-transparent px-3 py-2 font-mono text-sm dark:border-zinc-700"
+                  />
+                </div>
+              )}
+              {enableAba && (
+                <div>
+                  <label className="mb-1 block text-xs text-zinc-500">ABA ($)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="0.00"
+                    value={splitAba}
+                    onChange={(e) => setSplitAba(e.target.value)}
+                    className="w-full rounded-xl border border-zinc-300 bg-transparent px-3 py-2 font-mono text-sm dark:border-zinc-700"
+                  />
+                </div>
+              )}
+            </div>
+          ) : tenderType === "cash" ? (
+            <div className="space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-500">{t("Cash Tendered ($)")}</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder={grandTotal.toFixed(2)}
+                  value={cashTendered}
+                  onChange={(e) => setCashTendered(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-300 bg-transparent px-3.5 py-2.5 font-mono text-base font-semibold outline-none focus:border-emerald-500 dark:border-zinc-700"
+                />
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setCashTendered(grandTotal.toFixed(2))}
+                  className="rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 font-mono text-xs font-semibold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                >
+                  {t("Exact")}
+                </button>
+                {quickCashAmounts.map((amt) => (
+                  <button
+                    key={amt}
+                    type="button"
+                    onClick={() => setCashTendered(String(amt))}
+                    className="rounded-xl border border-zinc-300 px-3 py-1.5 font-mono text-xs font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                  >
+                    ${amt}
+                  </button>
+                ))}
+              </div>
+              {Number(cashTendered) > 0 && (
+                <div className="flex items-center justify-between rounded-xl bg-emerald-50 px-4 py-2.5 text-sm dark:bg-emerald-950/30">
+                  <span className="font-medium text-emerald-800 dark:text-emerald-300">{t("Change Due")}</span>
+                  <span className="font-mono text-lg font-bold text-emerald-700 dark:text-emerald-400">
+                    ${Math.max(0, Number(cashTendered) - grandTotal).toFixed(2)}
+                  </span>
+                </div>
+              )}
+            </div>
+          ) : tenderType === "gift_card" ? (
+            <div className="space-y-2">
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="Gift card code (e.g. GC-XXXX)"
+                  value={giftCardCode}
+                  onChange={(e) => setGiftCardCode(e.target.value.toUpperCase())}
+                  className="flex-1 rounded-xl border border-zinc-300 bg-transparent px-3 py-2 font-mono text-sm dark:border-zinc-700"
+                />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!giftCardCode.trim()) return;
+                    try {
+                      const res = await lookupGiftCard(giftCardCode.trim());
+                      setGiftCardInfo(res.data.card);
+                      showToast(
+                        `Gift card balance: $${Number(res.data.card.current_balance).toFixed(2)}`,
+                        "success"
+                      );
+                    } catch (err) {
+                      setGiftCardInfo(null);
+                      showToast(
+                        err instanceof Error ? err.message : "Gift card not found.",
+                        "error"
+                      );
+                    }
+                  }}
+                  className="rounded-xl border border-zinc-300 px-3.5 py-2 text-xs font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                >
+                  Check
+                </button>
+              </div>
+              {giftCardInfo && (
+                <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                  Active Balance: ${Number(giftCardInfo.current_balance).toFixed(2)} ({giftCardInfo.status})
+                </p>
+              )}
+            </div>
+          ) : (tenderType === "khqr" || tenderType === "aba_payway") && (effectiveSettings.khqr_qr_image_url || effectiveSettings.khqr_account_id) ? (
+            <div className="flex items-center gap-4 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-900/60">
+              {effectiveSettings.khqr_qr_image_url && (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={effectiveSettings.khqr_qr_image_url}
+                  alt="KHQR Payment"
+                  className="h-24 w-24 rounded-xl border bg-white p-1 object-contain"
+                />
+              )}
+              <div className="min-w-0 text-xs">
+                <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                  {effectiveSettings.khqr_merchant_name || effectiveSettings.store_name}
+                </p>
+                {effectiveSettings.khqr_account_id && (
+                  <p className="mt-0.5 font-mono text-zinc-500">
+                    {effectiveSettings.khqr_account_id}
+                  </p>
+                )}
+                <p className="mt-2 text-zinc-500">
+                  {t("Ask customer to scan QR, then confirm payment below.")}
+                </p>
+              </div>
+            </div>
+          ) : tenderType === "card" ? (
+            <p className="rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-400">
+              {t("Click Confirm Payment to send the amount to the EMV card terminal.")}
+            </p>
+          ) : null}
+
+          {/* Confirm / Back Buttons */}
+          <div className="flex gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={() => setPaymentModalOpen(false)}
+              className="rounded-xl border border-zinc-300 px-4 py-3 text-sm font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              {t("Back")}
+            </button>
+            <button
+              type="button"
+              disabled={checkingOut}
+              onClick={handleCheckout}
+              className="flex-1 rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-500 active:scale-[0.99] disabled:opacity-50"
+            >
+              {checkingOut
+                ? t("Processing Sale...")
+                : `${t("Confirm Payment")} · $${grandTotal.toFixed(2)}`}
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       <ShiftModal
         open={shiftModalOpen}
