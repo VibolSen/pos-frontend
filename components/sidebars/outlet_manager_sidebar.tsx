@@ -8,6 +8,8 @@ export const OUTLET_MANAGER_NAV_GROUPS: SidebarNavGroup[] = [
     items: [
       { href: "/outlet_manager/dashboard", label: "Dashboard", roles: ["outlet_manager"] },
       { href: "/pos", label: "POS Terminal", roles: ["outlet_manager"] },
+      { href: "/outlet_manager/tables", label: "Floor Plan & Tables", roles: ["outlet_manager"] },
+      { href: "/kds", label: "Kitchen Display (KDS)", roles: ["outlet_manager"] },
       { href: "/outlet_manager/sales", label: "Sales & Refunds", roles: ["outlet_manager"] },
       { href: "/outlet_manager/shifts", label: "Shifts & Z-Reports", roles: ["outlet_manager"] },
       { href: "/outlet_manager/reports", label: "Financial Reports", roles: ["outlet_manager"] },

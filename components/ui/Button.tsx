@@ -1,10 +1,33 @@
 "use client";
 
+import {
+  Children,
+  cloneElement,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { motion, type HTMLMotionProps } from "framer-motion";
 import { usePreferences } from "@/components/PreferencesProvider";
 
 type ButtonVariant = "primary" | "secondary" | "danger" | "success" | "ghost";
 type ButtonSize = "sm" | "md" | "lg";
+
+function translateNode(node: ReactNode, t: (text: string) => string): ReactNode {
+  if (typeof node === "string") {
+    return t(node);
+  }
+  if (Array.isArray(node)) {
+    return Children.map(node, (child) => translateNode(child, t));
+  }
+  if (isValidElement(node)) {
+    const el = node as ReactElement<{ children?: ReactNode }>;
+    if (el.props && el.props.children !== undefined) {
+      return cloneElement(el, undefined, translateNode(el.props.children, t));
+    }
+  }
+  return node;
+}
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
@@ -37,8 +60,7 @@ export function Button({
   size?: ButtonSize;
 }) {
   const { t } = usePreferences();
-  const translatedChildren =
-    typeof children === "string" ? t(children) : children;
+  const translatedChildren = translateNode(children as ReactNode, t);
 
   return (
     <motion.button

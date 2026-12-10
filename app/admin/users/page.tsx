@@ -1,8 +1,9 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FiDownload, FiEdit2, FiKey, FiPlus, FiSave, FiShield, FiTrash2, FiUserX } from "react-icons/fi";
+import { FiDownload, FiEdit2, FiEye, FiKey, FiPlus, FiSave, FiShield, FiTrash2, FiUserX } from "react-icons/fi";
 import { useAuth } from "@/components/AuthProvider";
 import { usePreferences } from "@/components/PreferencesProvider";
 import { formatAppDateTime, useSettings } from "@/components/SettingsProvider";
@@ -197,9 +198,12 @@ export default function AdminUsersPage() {
       key: "actions",
       header: "Actions",
       sticky: "left",
-      stickyWidth: 140,
+      stickyWidth: 175,
       render: (u) => (
         <div className="inline-flex gap-1.5">
+          <Link href={`${pathname}/${u.id}`} aria-label={`View ${u.name}`} title="View Details">
+            <Button variant="secondary" size="sm"><FiEye className="h-3.5 w-3.5" /></Button>
+          </Link>
           <Button variant="secondary" size="sm" onClick={() => openEdit(u)} aria-label={`Edit ${u.name}`} title="Edit"><FiEdit2 className="h-3.5 w-3.5" /></Button>
           <Button variant="secondary" size="sm" onClick={() => { setResetTarget(u); setNewPassword(""); }} aria-label={`Reset password for ${u.name}`} title="Reset Password"><FiKey className="h-3.5 w-3.5" /></Button>
           <Button

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { FiDownload, FiEye, FiPrinter } from "react-icons/fi";
+import { FiAlertTriangle, FiDownload, FiEye, FiPrinter } from "react-icons/fi";
 import { useAuth } from "@/components/AuthProvider";
 import { useToast } from "@/components/ToastProvider";
 import {
@@ -152,18 +152,29 @@ export default function AdminShiftsPage() {
         s.cash_variance === null ? (
           <span className="text-zinc-400">—</span>
         ) : (
-          <span
-            className={`font-mono font-semibold ${
-              Number(s.cash_variance) < 0
-                ? "text-red-600 dark:text-red-400"
-                : Number(s.cash_variance) > 0
-                  ? "text-emerald-600 dark:text-emerald-400"
-                  : "text-zinc-600 dark:text-zinc-300"
-            }`}
-          >
-            {Number(s.cash_variance) >= 0 ? "+" : ""}
-            ${Number(s.cash_variance).toFixed(2)}
-          </span>
+          <div className="inline-flex items-center justify-end gap-1.5">
+            <span
+              className={`font-mono font-semibold ${
+                Number(s.cash_variance) < 0
+                  ? "text-red-600 dark:text-red-400"
+                  : Number(s.cash_variance) > 0
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : "text-zinc-600 dark:text-zinc-300"
+              }`}
+            >
+              {Number(s.cash_variance) >= 0 ? "+" : ""}
+              ${Number(s.cash_variance).toFixed(2)}
+            </span>
+            {s.variance_alert && (
+              <span
+                title={`Exceeds ±$${s.variance_threshold ?? 5} variance threshold`}
+                className="inline-flex items-center gap-0.5 rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700 dark:bg-red-950/60 dark:text-red-300"
+              >
+                <FiAlertTriangle className="h-3 w-3" />
+                Alert
+              </span>
+            )}
+          </div>
         ),
     },
     {
@@ -179,8 +190,18 @@ export default function AdminShiftsPage() {
     },
   ];
 
+  const alertCount = shifts.filter((s) => s.variance_alert).length;
+
   return (
     <div className="flex flex-col gap-6">
+      {alertCount > 0 && (
+        <div className="flex items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200">
+          <FiAlertTriangle className="h-5 w-5 shrink-0 text-red-600 dark:text-red-400" />
+          <span>
+            <strong>{alertCount} shift{alertCount > 1 ? "s" : ""}</strong> exceeded the configured cash variance alert threshold. Review Z-Reports below.
+          </span>
+        </div>
+      )}
       <PageHeader
         title="Shifts & Z-Reports"
         subtitle="Cash drawer reconciliation, variances, and end-of-shift Z-Reports"

@@ -62,13 +62,28 @@ export function ReceiptModal({
       maxWidthClass="max-w-md"
     >
       <div className="flex flex-col gap-4 text-sm">
+        {sale.status === "training" && (
+          <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-center text-xs font-bold text-amber-800 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200">
+            PRACTICE / TRAINING RECEIPT — No stock or revenue was recorded
+          </div>
+        )}
         <div className="rounded-xl border border-dashed border-zinc-300 p-4 dark:border-zinc-700">
           <div className="mb-3 text-center">
             <p className="text-base font-bold">{storeName}</p>
+            {mergedSettings?.tax_id && (
+              <p className="text-[11px] text-zinc-500">
+                VAT TIN: {mergedSettings.tax_id}
+              </p>
+            )}
             <p className="text-[11px] text-zinc-500">{receiptHeader}</p>
             <p className="font-mono text-xs text-zinc-500">
               {sale.receipt_number}
             </p>
+            {sale.tax_invoice_number && (
+              <p className="font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                Tax Inv: {sale.tax_invoice_number}
+              </p>
+            )}
           </div>
 
           <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
@@ -110,6 +125,14 @@ export function ReceiptModal({
                 ${Number(sale.tax_total).toFixed(2)}
               </span>
             </div>
+            {Number(sale.service_charge ?? 0) > 0 && (
+              <div className="flex justify-between">
+                <span className="text-zinc-500">{t("Service Charge")}</span>
+                <span className="font-mono">
+                  ${Number(sale.service_charge).toFixed(2)}
+                </span>
+              </div>
+            )}
             <div className="flex justify-between pt-2 text-base font-bold">
               <span>{t("Grand Total")}</span>
               <span className="font-mono">

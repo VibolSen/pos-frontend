@@ -7,9 +7,13 @@ import {
   FiChevronRight,
   FiCreditCard,
   FiDollarSign,
+  FiDownload,
+  FiGlobe,
+  FiGrid,
   FiLayers,
   FiMenu,
   FiPrinter,
+  FiRefreshCw,
   FiRotateCcw,
   FiSave,
   FiShield,
@@ -33,9 +37,21 @@ import {
   Select,
   StatusBadge,
 } from "@/components/ui";
-import { getSettings, updateSettings } from "@/lib/api";
+import {
+  exportErpGl,
+  getFranchiseRoyalties,
+  getIntegrationLogs,
+  getSettings,
+  syncEcommerceCatalog,
+  updateSettings,
+} from "@/lib/api";
 import { BG_PRESETS, type AppLanguage } from "@/lib/i18n";
-import type { SystemSettings } from "@/lib/types";
+import type {
+  FranchiseRoyaltyReport,
+  GlJournalEntry,
+  IntegrationSyncLog,
+  SystemSettings,
+} from "@/lib/types";
 
 type SettingsTab =
   | "business"
@@ -44,6 +60,8 @@ type SettingsTab =
   | "receipts"
   | "pos"
   | "inventory"
+  | "modules"
+  | "integrations"
   | "appearance";
 
 function ToggleRow({
@@ -103,6 +121,28 @@ export default function AdminSettingsPage() {
   const [savedSnapshot, setSavedSnapshot] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  // Franchise & Integrations state (#37, #41, #42)
+  const [royaltyReport, setRoyaltyReport] = useState<FranchiseRoyaltyReport | null>(null);
+  const [syncLogs, setSyncLogs] = useState<IntegrationSyncLog[]>([]);
+  const [glEntries, setGlEntries] = useState<GlJournalEntry[]>([]);
+  const [exportingGl, setExportingGl] = useState(false);
+  const [syncingEcom, setSyncingEcom] = useState(false);
+
+  const loadEnterpriseData = useCallback(async () => {
+    const [royRes, logRes] = await Promise.all([
+      getFranchiseRoyalties().catch(() => null),
+      getIntegrationLogs().catch(() => null),
+    ]);
+    if (royRes) setRoyaltyReport(royRes.data);
+    if (logRes) setSyncLogs(logRes.data);
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === "modules" || activeTab === "integrations") {
+      void loadEnterpriseData();
+    }
+  }, [activeTab, loadEnterpriseData]);
 
   const loadSettings = useCallback(async () => {
     setLoading(true);
@@ -224,6 +264,18 @@ export default function AdminSettingsPage() {
     {
       group: "System",
       items: [
+        {
+          id: "modules",
+          label: "Modules & Franchise",
+          description: "Tenant plan tier, feature module toggles, and franchise royalties",
+          Icon: FiGrid,
+        },
+        {
+          id: "integrations",
+          label: "ERP & E-Commerce",
+          description: "QuickBooks/Xero/SAP GL journal export & Shopify/WooCommerce sync",
+          Icon: FiGlobe,
+        },
         {
           id: "appearance",
           label: "Appearance",
@@ -994,6 +1046,27 @@ export default function AdminSettingsPage() {
                     setField("max_cashier_discount_pct", e.target.value)
                   }
                 />
+                <Input
+                  label={t("Cash Variance Alert Threshold ($)")}
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  value={form.cash_variance_alert_threshold ?? "5"}
+                  onChange={(e) =>
+                    setField("cash_variance_alert_threshold", e.target.value)
+                  }
+                />
+                <Input
+                  label={t("Dine-in Service Charge (%)")}
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  max="50"
+                  value={form.service_charge_pct ?? "0"}
+                  onChange={(e) =>
+                    setField("service_charge_pct", e.target.value)
+                  }
+                />
               </div>
             </Card>
           )}
@@ -1090,7 +1163,318 @@ export default function AdminSettingsPage() {
             </div>
           )}
 
-          {/* 7. APPEARANCE */}
+          {/* 7. MODULES & FRANCHISE (#37) */}
+          {activeTab === "modules" && (
+            <div className="flex flex-col gap-6">
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <Card>
+                  <h2 className="mb-4 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                    Tenant Subscription & Franchise Settings
+                  </h2>
+                  <div className="flex flex-col gap-4">
+                    <Select
+                      label="Tenant Plan Tier"
+                      value={form.tenant_plan ?? "enterprise"}
+                      onChange={(e) =>
+                        setField(
+                          "tenant_plan",
+                          e.target.value as "starter" | "pro" | "enterprise"
+                        )
+                      }
+                    >
+                      <option value="starter">Starter (Single Outlet Core POS)</option>
+                      <option value="pro">Pro (Multi-Outlet + Inventory + HRM)</option>
+                      <option value="enterprise">Enterprise (Franchise + F&B + ERP/E-Com)</option>
+                    </Select>
+                    <Input
+                      label="Franchise Royalty Rate (%)"
+                      type="number"
+                      step="0.25"
+                      min="0"
+                      max="100"
+                      value={form.franchise_royalty_pct ?? "5"}
+                      onChange={(e) =>
+                        setField("franchise_royalty_pct", e.target.value)
+                      }
+                    />
+                  </div>
+                </Card>
+
+                <Card>
+                  <h2 className="mb-4 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                    Enabled Platform Modules
+                  </h2>
+                  <div className="flex flex-col gap-3">
+                    <ToggleRow
+                      label="Restaurant / F&B Module (Tables, KDS, Split Bill)"
+                      description="Enable floor plan, kitchen display screen, dine-in service charge, and modifiers"
+                      checked={isSettingEnabled(form.module_restaurant, true)}
+                      onChange={(v) => setBool("module_restaurant", v)}
+                    />
+                    <ToggleRow
+                      label="B2B Franchise & Royalty Accounting"
+                      description="Enable multi-outlet franchise royalty tracking and consolidation"
+                      checked={isSettingEnabled(form.module_franchise, true)}
+                      onChange={(v) => setBool("module_franchise", v)}
+                    />
+                    <ToggleRow
+                      label="HRM & Payroll Module"
+                      description="Enable employee directory, departments, and payroll expense posting"
+                      checked={isSettingEnabled(form.module_hrm, true)}
+                      onChange={(v) => setBool("module_hrm", v)}
+                    />
+                    <ToggleRow
+                      label="ERP & E-Commerce Integrations"
+                      description="Enable QuickBooks/Xero/SAP GL exports and Shopify/WooCommerce sync"
+                      checked={isSettingEnabled(form.module_integrations, true)}
+                      onChange={(v) => setBool("module_integrations", v)}
+                    />
+                  </div>
+                </Card>
+              </div>
+
+              {royaltyReport && (
+                <Card>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-semibold">
+                        Franchise Royalty Consolidation ({royaltyReport.range.from} to {royaltyReport.range.to})
+                      </h2>
+                      <p className="text-xs text-zinc-500">
+                        Royalty rate: {royaltyReport.royalty_pct}% · Total Due:{" "}
+                        <strong className="font-mono text-emerald-600 dark:text-emerald-400">
+                          ${royaltyReport.total_royalty_due.toFixed(2)}
+                        </strong>
+                      </p>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-zinc-200 text-zinc-500 dark:border-zinc-800">
+                          <th className="pb-2">Outlet</th>
+                          <th className="pb-2 text-right">Orders</th>
+                          <th className="pb-2 text-right">Gross Revenue</th>
+                          <th className="pb-2 text-right">Royalty ({royaltyReport.royalty_pct}%)</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                        {royaltyReport.outlets.map((o) => (
+                          <tr key={o.outlet_id}>
+                            <td className="py-2 font-medium">{o.outlet_name}</td>
+                            <td className="py-2 text-right font-mono">{o.orders_count}</td>
+                            <td className="py-2 text-right font-mono">${o.gross_revenue.toFixed(2)}</td>
+                            <td className="py-2 text-right font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                              ${o.royalty_due.toFixed(2)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+              )}
+            </div>
+          )}
+
+          {/* 8. ERP & E-COMMERCE INTEGRATIONS (#41 & #42) */}
+          {activeTab === "integrations" && (
+            <div className="flex flex-col gap-6">
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <Card>
+                  <h2 className="mb-3 text-sm font-semibold">
+                    ERP & Accounting GL Export
+                  </h2>
+                  <div className="flex flex-col gap-4">
+                    <ToggleRow
+                      label="Enable ERP Accounting Connector"
+                      checked={isSettingEnabled(form.erp_enabled, false)}
+                      onChange={(v) => setBool("erp_enabled", v)}
+                    />
+                    <Select
+                      label="ERP / Accounting Provider"
+                      value={form.erp_provider ?? "quickbooks"}
+                      onChange={(e) =>
+                        setField(
+                          "erp_provider",
+                          e.target.value as "quickbooks" | "xero" | "sap"
+                        )
+                      }
+                    >
+                      <option value="quickbooks">QuickBooks Online (IIF / CSV)</option>
+                      <option value="xero">Xero Accounting (Manual Journal CSV)</option>
+                      <option value="sap">SAP Business One (GL Batch)</option>
+                    </Select>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        disabled={exportingGl}
+                        onClick={async () => {
+                          setExportingGl(true);
+                          try {
+                            const res = await exportErpGl({
+                              provider: form.erp_provider ?? "quickbooks",
+                            });
+                            setGlEntries(res.data.entries);
+                            showToast(res.message, "success");
+                            void loadEnterpriseData();
+                          } catch (err) {
+                            showToast(
+                              err instanceof Error ? err.message : "GL export failed.",
+                              "error"
+                            );
+                          } finally {
+                            setExportingGl(false);
+                          }
+                        }}
+                      >
+                        <FiDownload className="h-4 w-4" />
+                        <span>{exportingGl ? "Generating..." : "Generate GL Journal"}</span>
+                      </Button>
+                      {glEntries.length > 0 && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          onClick={() => {
+                            const header = "Date,AccountCode,AccountName,Debit,Credit,Memo";
+                            const rows = glEntries.map(
+                              (e) =>
+                                `${e.date},${e.account_code},"${e.account_name}",${e.debit.toFixed(2)},${e.credit.toFixed(2)},"${e.memo}"`
+                            );
+                            const blob = new Blob([[header, ...rows].join("\n")], {
+                              type: "text/csv;charset=utf-8;",
+                            });
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement("a");
+                            a.href = url;
+                            a.download = `gl_journal_${form.erp_provider ?? "erp"}.csv`;
+                            a.click();
+                            URL.revokeObjectURL(url);
+                          }}
+                        >
+                          Download CSV
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </Card>
+
+                <Card>
+                  <h2 className="mb-3 text-sm font-semibold">
+                    Omnichannel E-Commerce Sync
+                  </h2>
+                  <div className="flex flex-col gap-4">
+                    <ToggleRow
+                      label="Enable E-Commerce Store Sync"
+                      checked={isSettingEnabled(form.ecom_enabled, false)}
+                      onChange={(v) => setBool("ecom_enabled", v)}
+                    />
+                    <Select
+                      label="E-Commerce Platform"
+                      value={form.ecom_provider ?? "shopify"}
+                      onChange={(e) =>
+                        setField(
+                          "ecom_provider",
+                          e.target.value as "shopify" | "woocommerce"
+                        )
+                      }
+                    >
+                      <option value="shopify">Shopify</option>
+                      <option value="woocommerce">WooCommerce</option>
+                    </Select>
+                    <Input
+                      label="Store URL"
+                      placeholder="https://my-store.myshopify.com"
+                      value={form.ecom_store_url ?? ""}
+                      onChange={(e) => setField("ecom_store_url", e.target.value)}
+                    />
+                    <div>
+                      <Button
+                        type="button"
+                        disabled={syncingEcom}
+                        onClick={async () => {
+                          setSyncingEcom(true);
+                          try {
+                            const res = await syncEcommerceCatalog({
+                              provider: form.ecom_provider ?? "shopify",
+                              store_url: form.ecom_store_url || undefined,
+                            });
+                            showToast(res.message, "success");
+                            void loadEnterpriseData();
+                          } catch (err) {
+                            showToast(
+                              err instanceof Error ? err.message : "Sync failed.",
+                              "error"
+                            );
+                          } finally {
+                            setSyncingEcom(false);
+                          }
+                        }}
+                      >
+                        <FiRefreshCw className="h-4 w-4" />
+                        <span>{syncingEcom ? "Syncing..." : "Sync Catalog & Stock Now"}</span>
+                      </Button>
+                    </div>
+                  </div>
+                </Card>
+              </div>
+
+              {glEntries.length > 0 && (
+                <Card>
+                  <h3 className="mb-3 text-sm font-semibold">Latest Generated GL Journal Preview</h3>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-zinc-200 text-zinc-500 dark:border-zinc-800">
+                          <th className="pb-2">Account</th>
+                          <th className="pb-2">Memo</th>
+                          <th className="pb-2 text-right">Debit</th>
+                          <th className="pb-2 text-right">Credit</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                        {glEntries.map((entry, idx) => (
+                          <tr key={idx}>
+                            <td className="py-2 font-mono">
+                              {entry.account_code} · {entry.account_name}
+                            </td>
+                            <td className="py-2 text-zinc-500">{entry.memo}</td>
+                            <td className="py-2 text-right font-mono">${entry.debit.toFixed(2)}</td>
+                            <td className="py-2 text-right font-mono">${entry.credit.toFixed(2)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+              )}
+
+              <Card>
+                <h3 className="mb-3 text-sm font-semibold">Integration Sync History ({syncLogs.length})</h3>
+                {syncLogs.length === 0 ? (
+                  <p className="text-xs text-zinc-500">No integration syncs or exports yet.</p>
+                ) : (
+                  <ul className="divide-y divide-zinc-100 text-xs dark:divide-zinc-800">
+                    {syncLogs.map((log) => (
+                      <li key={log.id} className="flex items-center justify-between py-2.5">
+                        <div>
+                          <p className="font-semibold uppercase">
+                            {log.provider} · {log.direction} ({log.records_processed} records)
+                          </p>
+                          <p className="text-zinc-500">{log.summary}</p>
+                        </div>
+                        <span className="font-mono text-[11px] text-zinc-400">
+                          {new Date(log.created_at).toLocaleString()}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+            </div>
+          )}
+
+          {/* 9. APPEARANCE */}
           {activeTab === "appearance" && (
             <Card>
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">

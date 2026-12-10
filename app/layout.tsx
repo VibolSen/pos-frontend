@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono, Noto_Sans_Khmer } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
+import { GlobalLoadingBar } from "@/components/GlobalLoadingBar";
 import { PreferencesProvider } from "@/components/PreferencesProvider";
 import { SettingsProvider } from "@/components/SettingsProvider";
 import { ThemeProvider } from "@/components/ThemeProvider";
@@ -42,6 +43,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full flex flex-col">
         <ThemeProvider>
+          <GlobalLoadingBar />
           <PreferencesProvider>
             <ToastProvider>
               <AuthProvider>

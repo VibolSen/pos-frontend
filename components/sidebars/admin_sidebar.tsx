@@ -48,7 +48,8 @@ export interface SidebarNavGroup {
 }
 
 function getIconForHref(href: string): IconType {
-  if (href === "/pos") return FiMonitor;
+  if (href === "/pos" || href === "/kds") return FiMonitor;
+  if (href.includes("tables")) return FiGrid;
   if (href.includes("dashboard")) return FiGrid;
   if (href.includes("sales")) return FiDollarSign;
   if (href.includes("shifts")) return FiClock;
@@ -106,6 +107,16 @@ export const ADMIN_NAV_GROUPS: SidebarNavGroup[] = [
   {
     title: "Overview",
     items: [
+      {
+        href: "/admin/tables",
+        label: "Floor Plan & Tables",
+        roles: ["super_admin", "admin", "outlet_manager"],
+      },
+      {
+        href: "/kds",
+        label: "Kitchen Display (KDS)",
+        roles: ["super_admin", "admin", "outlet_manager", "cashier"],
+      },
       {
         href: "/admin/dashboard",
         label: "Dashboard",
@@ -296,6 +307,15 @@ export function SidebarFrame({
         <nav className="flex-1 space-y-4 overflow-y-auto px-2.5 py-3">
           {groups.map((group) => {
             const visibleItems = group.items.filter((item) => {
+              if (
+                (item.href.includes("/tables") || item.href === "/kds") &&
+                settings.module_restaurant === "0"
+              ) {
+                return false;
+              }
+              if (item.href.includes("/employees") && settings.module_hrm === "0") {
+                return false;
+              }
               const required = getRequiredPermissionsForHref(item.href);
               if (isCustomRole(user?.role)) {
                 if (!required) return true;

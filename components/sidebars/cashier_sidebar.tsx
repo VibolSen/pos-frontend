@@ -8,6 +8,7 @@ export const CASHIER_NAV_GROUPS: SidebarNavGroup[] = [
     items: [
       { href: "/cashier/dashboard", label: "Register Overview", roles: ["cashier"] },
       { href: "/pos", label: "POS Terminal", roles: ["cashier"] },
+      { href: "/kds", label: "Kitchen Display (KDS)", roles: ["cashier"] },
     ],
   },
 ];

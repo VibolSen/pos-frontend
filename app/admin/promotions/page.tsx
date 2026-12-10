@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { FiCreditCard, FiDollarSign, FiDownload, FiEdit2, FiPlus, FiTrash2 } from "react-icons/fi";
+import { FiCreditCard, FiDollarSign, FiDownload, FiEdit2, FiEye, FiPlus, FiTrash2 } from "react-icons/fi";
 import { usePreferences } from "@/components/PreferencesProvider";
 import { useToast } from "@/components/ToastProvider";
 import {
@@ -27,6 +27,7 @@ import {
   getGiftCards,
   getProducts,
   getPromotions,
+  lookupGiftCard,
   topupGiftCard,
   updateGiftCard,
   updatePromotion,
@@ -80,6 +81,10 @@ export default function AdminPromotionsPage() {
   const [topupTarget, setTopupTarget] = useState<GiftCard | null>(null);
   const [topupAmount, setTopupAmount] = useState("10");
   const [topupNotes, setTopupNotes] = useState("");
+  const [gcDetail, setGcDetail] = useState<{
+    card: GiftCard;
+    transactions: Array<Record<string, unknown>>;
+  } | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -202,6 +207,15 @@ export default function AdminPromotionsPage() {
       showToast(err instanceof Error ? err.message : "Failed to save gift card.", "error");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleViewGiftCard(code: string) {
+    try {
+      const res = await lookupGiftCard(code);
+      setGcDetail(res.data);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to load gift card history.", "error");
     }
   }
 
@@ -421,9 +435,18 @@ export default function AdminPromotionsPage() {
       key: "actions",
       header: "Actions",
       sticky: "left",
-      stickyWidth: 140,
+      stickyWidth: 170,
       render: (gc) => (
         <div className="inline-flex gap-1.5">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => handleViewGiftCard(gc.code)}
+            aria-label={`View ${gc.code}`}
+            title="View History"
+          >
+            <FiEye className="h-3.5 w-3.5" />
+          </Button>
           <Button
             variant="success"
             size="sm"
@@ -852,6 +875,48 @@ export default function AdminPromotionsPage() {
             <Button type="submit" disabled={saving}>{saving ? "Topping up..." : "Confirm Top Up"}</Button>
           </div>
         </form>
+      </Modal>
+      <Modal
+        open={Boolean(gcDetail)}
+        onClose={() => setGcDetail(null)}
+        title={`Gift Card ${gcDetail?.card.code ?? ""}`}
+        subtitle={
+          gcDetail
+            ? `Balance: ${gcDetail.card.currency === "KHR" ? "៛" : "$"}${Number(gcDetail.card.current_balance).toFixed(2)} · Status: ${gcDetail.card.status}`
+            : undefined
+        }
+      >
+        {gcDetail && (
+          <div className="space-y-3 text-sm">
+            <div className="flex items-center justify-between rounded-xl bg-zinc-50 px-3.5 py-2.5 text-xs dark:bg-zinc-950">
+              <span>Customer: <strong>{gcDetail.card.customer_name ?? "Unassigned"}</strong></span>
+              <span>Initial: <strong className="font-mono">{gcDetail.card.currency === "KHR" ? "៛" : "$"}{Number(gcDetail.card.initial_balance).toFixed(2)}</strong></span>
+            </div>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+              Transactions ({gcDetail.transactions.length})
+            </h3>
+            {gcDetail.transactions.length === 0 ? (
+              <p className="py-4 text-center text-xs text-zinc-500">No transactions yet.</p>
+            ) : (
+              <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                {gcDetail.transactions.map((tx, idx) => (
+                  <li key={String(tx.id ?? idx)} className="flex items-center justify-between py-2">
+                    <div>
+                      <p className="text-xs font-semibold capitalize">{String(tx.type ?? "tx")}</p>
+                      <p className="text-[11px] text-zinc-500">{String(tx.notes ?? "—")}</p>
+                    </div>
+                    <div className="text-right font-mono">
+                      <p className={`text-xs font-semibold ${Number(tx.amount ?? 0) < 0 ? "text-red-600" : "text-emerald-600"}`}>
+                        {Number(tx.amount ?? 0) > 0 ? `+${Number(tx.amount).toFixed(2)}` : Number(tx.amount ?? 0).toFixed(2)}
+                      </p>
+                      <p className="text-[11px] text-zinc-400">Bal: {Number(tx.balance_after ?? 0).toFixed(2)}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
       </Modal>
     </div>
   );

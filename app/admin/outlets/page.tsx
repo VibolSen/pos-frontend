@@ -1,8 +1,9 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FiDownload, FiEdit2, FiPlus, FiTrash2 } from "react-icons/fi";
+import { FiDownload, FiEdit2, FiEye, FiPlus, FiTrash2 } from "react-icons/fi";
 import { useToast } from "@/components/ToastProvider";
 import { Button, DataTable, Input, Modal, PageHeader, Select, StatusBadge, TableToolbar, type Column } from "@/components/ui";
 import { createOutlet, deleteOutlet, getOutlets, updateOutlet } from "@/lib/api";
@@ -119,14 +120,19 @@ export default function AdminOutletsPage() {
 
   const columns: Column<Outlet>[] = [
     { key: "code", header: "Code", sticky: "left", stickyWidth: 100, sortValue: (o) => o.code, render: (o) => <span className="font-mono text-xs text-zinc-500">{o.code}</span> },
-    { key: "name", header: "Name", sticky: "left", stickyWidth: 200, sortValue: (o) => o.name, render: (o) => <span className="font-semibold text-zinc-900 dark:text-zinc-100">{o.name}</span> },
+    { key: "name", header: "Name", sticky: "left", stickyWidth: 200, sortValue: (o) => o.name, render: (o) => <Link href={`${pathname}/${o.id}`} className="font-semibold text-zinc-900 hover:text-emerald-600 hover:underline dark:text-zinc-100 dark:hover:text-emerald-400">{o.name}</Link> },
     {
       key: "actions",
       header: "Actions",
       sticky: "left",
-      stickyWidth: 110,
+      stickyWidth: 140,
       render: (o) => (
         <div className="inline-flex gap-1.5">
+          <Link href={`${pathname}/${o.id}`} aria-label={`View ${o.name}`} title="View Details">
+            <Button variant="secondary" size="sm">
+              <FiEye className="h-3.5 w-3.5" />
+            </Button>
+          </Link>
           <Button variant="secondary" size="sm" onClick={() => openEdit(o)} aria-label={`Edit ${o.name}`} title="Edit">
             <FiEdit2 className="h-3.5 w-3.5" />
           </Button>

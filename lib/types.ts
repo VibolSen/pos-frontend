@@ -53,6 +53,21 @@ export interface Outlet {
   created_at?: string;
 }
 
+export interface ProductUnit {
+  id: number;
+  product_id: number;
+  product_name?: string;
+  product_sku?: string;
+  base_price?: string | number;
+  unit_name: string;
+  conversion_factor: number;
+  selling_price: string | number;
+  cost_price?: string | number | null;
+  barcode?: string | null;
+  is_default?: boolean | number;
+  is_active?: boolean | number;
+}
+
 export interface Product {
   id: number;
   name: string;
@@ -70,6 +85,11 @@ export interface Product {
   min_reorder_point?: number;
   expiry_date?: string | null;
   is_active?: boolean | number;
+  units?: ProductUnit[];
+  // Returned by barcode lookup when a product_unit barcode matches
+  unit_id?: number | null;
+  unit_name?: string | null;
+  conversion_factor?: number | null;
 }
 
 export interface Category {
@@ -104,6 +124,8 @@ export interface Shift {
   expected_cash: string | number;
   counted_cash: string | number | null;
   cash_variance: string | number | null;
+  variance_alert?: boolean;
+  variance_threshold?: number;
   status: "open" | "closed";
   closing_note: string | null;
 }
@@ -123,6 +145,9 @@ export interface ActiveShiftData {
 
 export interface HeldCartItem {
   product_id: number;
+  unit_id?: number | null;
+  unit_name?: string | null;
+  unit_multiplier?: number | null;
   name: string;
   price: number;
   qty: number;
@@ -155,13 +180,18 @@ export interface Sale {
   shift_id: number | null;
   user_id: number;
   receipt_number: string;
+  tax_invoice_number?: string | null;
   idempotency_key: string;
   subtotal: string | number;
   tax_total: string | number;
+  service_charge?: string | number;
   discount_total: string | number;
+  discount_reason?: string | null;
   grand_total: string | number;
   currency: string;
   status: string;
+  order_type?: "dine_in" | "takeaway" | "delivery";
+  table_id?: number | null;
   created_at: string;
 }
 
@@ -232,6 +262,8 @@ export interface Customer {
   loyalty_points: number;
   total_spent: string | number;
   is_active: boolean | number;
+  marketing_consent?: boolean | number;
+  marketing_consent_at?: string | null;
   created_at?: string;
 }
 
@@ -354,16 +386,21 @@ export interface DashboardCharts {
 export interface SaleRecord {
   id: number;
   receipt_number: string;
+  tax_invoice_number?: string | null;
   outlet_id: number;
   outlet_name?: string | null;
   user_id: number;
   cashier_name?: string | null;
   subtotal: string | number;
   tax_total: string | number;
+  service_charge?: string | number;
   discount_total: string | number;
+  discount_reason?: string | null;
   grand_total: string | number;
   currency: string;
   status: string;
+  order_type?: "dine_in" | "takeaway" | "delivery";
+  table_id?: number | null;
   tender_type?: string | null;
   created_at: string;
 }
@@ -395,6 +432,8 @@ export interface ShiftHistoryItem {
   expected_cash: string | number;
   counted_cash: string | number | null;
   cash_variance: string | number | null;
+  variance_alert?: boolean;
+  variance_threshold?: number;
   status: "open" | "closed";
   closing_note?: string | null;
 }
@@ -581,6 +620,23 @@ export interface SystemSettings {
   pin_required_void?: "0" | "1";
   pin_required_refund?: "0" | "1";
   max_cashier_discount_pct?: string;
+  cash_variance_alert_threshold?: string;
+  service_charge_pct?: string;
+
+  // Tenant Plan & Module Toggles
+  tenant_plan?: "starter" | "pro" | "enterprise";
+  module_restaurant?: "0" | "1";
+  module_franchise?: "0" | "1";
+  module_hrm?: "0" | "1";
+  module_integrations?: "0" | "1";
+  franchise_royalty_pct?: string;
+
+  // ERP & E-Commerce Integrations
+  erp_provider?: "quickbooks" | "xero" | "sap";
+  erp_enabled?: "0" | "1";
+  ecom_provider?: "shopify" | "woocommerce";
+  ecom_store_url?: string;
+  ecom_enabled?: "0" | "1";
 
   // Inventory & PO
   low_stock_threshold?: string;
@@ -715,7 +771,7 @@ export interface OfflineSalePayload {
   register_id: number;
   shift_id?: number | null;
   idempotency_key: string;
-  items: Array<{ product_id: number; variant_id?: number | null; quantity: number }>;
+  items: Array<{ product_id: number; variant_id?: number | null; unit_id?: number | null; quantity: number }>;
   tender_type: string;
   payments?: Array<{
     tender_type: "cash" | "khqr" | "aba_payway" | "card" | "gift_card";
@@ -723,9 +779,230 @@ export interface OfflineSalePayload {
   }>;
   currency?: "USD" | "KHR";
   tax_total?: number;
+  service_charge?: number;
   discount_total?: number;
+  discount_reason?: string;
   customer_id?: number;
   redeem_points?: number;
   gift_card_code?: string;
   emv_reference?: string;
+  order_type?: "dine_in" | "takeaway" | "delivery";
+  table_id?: number | null;
+  training_mode?: boolean;
+}
+
+export interface CustomerDetail {
+  customer: Customer;
+  sales: Array<{
+    id: number;
+    receipt_number: string;
+    grand_total: string | number;
+    currency: string;
+    status: string;
+    created_at: string;
+    outlet_name?: string | null;
+  }>;
+  gift_cards: GiftCard[];
+}
+
+export interface SupplierDetail {
+  supplier: Supplier;
+  total_po_spend: number;
+  purchase_orders: PurchaseOrder[];
+}
+
+export interface EmployeeDetail {
+  employee: Employee;
+  recent_shifts: ShiftHistoryItem[];
+  payroll_expenses: Expense[];
+}
+
+export interface UserDetail {
+  user: User;
+  biometrics: BiometricDevice[];
+  recent_audit_logs: AuditLog[];
+}
+
+export interface OutletDetail {
+  outlet: Outlet;
+  summary: {
+    total_sales: number;
+    low_stock_count: number;
+  };
+  staff: Array<{
+    id: number;
+    name: string;
+    email: string;
+    role: string;
+    is_active: boolean | number;
+  }>;
+  employees: Array<{
+    id: number;
+    employee_code: string;
+    full_name: string;
+    designation: string;
+    employment_type: string;
+    is_active: boolean | number;
+    department_name?: string | null;
+  }>;
+}
+
+export interface ProductDetail extends Product {
+  category_name?: string | null;
+  balances?: Array<{
+    id: number;
+    outlet_id: number;
+    outlet_name?: string | null;
+    on_hand: number;
+    reserved: number;
+    available: number;
+  }>;
+  batches?: ProductBatch[];
+  movements?: Array<{
+    id: number;
+    movement_type: string;
+    quantity_change: number;
+    notes?: string | null;
+    user_name?: string | null;
+    outlet_name?: string | null;
+    created_at: string;
+  }>;
+}
+
+export interface ReasonCodeReport {
+  range: { from: string; to: string };
+  discount_reasons: Array<{
+    user_id: number | null;
+    staff_name: string;
+    reason: string;
+    count: number;
+    total_amount: string | number;
+  }>;
+  void_refund_reasons: Array<{
+    user_id: number | null;
+    staff_name: string;
+    action: string;
+    reason: string;
+    count: number;
+  }>;
+  by_staff: Array<{
+    user_id: number | null;
+    staff_name: string;
+    discount_count: number;
+    discount_total: number;
+    void_count: number;
+    refund_count: number;
+    total_incidents: number;
+  }>;
+}
+
+export interface RestaurantTable {
+  id: number;
+  outlet_id: number;
+  outlet_name?: string | null;
+  name: string;
+  zone: string;
+  seats: number;
+  status: "open" | "occupied" | "waiting_bill" | "cleaning";
+  assigned_user_id?: number | null;
+  assigned_user_name?: string | null;
+  notes?: string | null;
+}
+
+export interface ProductModifier {
+  id: number;
+  product_id: number | null;
+  product_name?: string | null;
+  group_name: string;
+  name: string;
+  price_delta: string | number;
+  is_required: boolean | number;
+  is_active: boolean | number;
+}
+
+export interface KitchenOrderItem {
+  name: string;
+  quantity: number;
+  unit_name?: string | null;
+  modifiers?: string[];
+  notes?: string | null;
+}
+
+export interface KitchenOrder {
+  id: number;
+  outlet_id: number;
+  sale_id?: number | null;
+  table_id?: number | null;
+  table_name?: string | null;
+  table_zone?: string | null;
+  ticket_number: string;
+  order_type: "dine_in" | "takeaway" | "delivery";
+  station: string;
+  status: "pending" | "preparing" | "ready" | "served";
+  items: KitchenOrderItem[];
+  notes?: string | null;
+  fired_at?: string | null;
+  completed_at?: string | null;
+  created_at: string;
+}
+
+export interface TenantModules {
+  tenant_plan: "starter" | "pro" | "enterprise";
+  module_restaurant: boolean;
+  module_franchise: boolean;
+  module_hrm: boolean;
+  module_integrations: boolean;
+  franchise_royalty_pct: number;
+}
+
+export interface FranchiseRoyaltyReport {
+  range: { from: string; to: string };
+  royalty_pct: number;
+  total_revenue: number;
+  total_royalty_due: number;
+  outlets: Array<{
+    outlet_id: number;
+    outlet_name: string;
+    outlet_code: string;
+    orders_count: number;
+    gross_revenue: number;
+    royalty_pct: number;
+    royalty_due: number;
+  }>;
+}
+
+export interface OverrideRequest {
+  id: number;
+  token: string;
+  action: string;
+  reason?: string | null;
+  requested_by: number;
+  requested_by_name?: string | null;
+  approved_by?: number | null;
+  approved_by_name?: string | null;
+  approved_by_role?: string | null;
+  status: "pending" | "approved" | "rejected" | "expired";
+  expires_at: string;
+  created_at: string;
+}
+
+export interface GlJournalEntry {
+  date: string;
+  account_code: string;
+  account_name: string;
+  debit: number;
+  credit: number;
+  memo: string;
+}
+
+export interface IntegrationSyncLog {
+  id: number;
+  provider: string;
+  direction: string;
+  records_processed: number;
+  status: string;
+  summary: string | null;
+  triggered_by?: number | null;
+  triggered_by_name?: string | null;
+  created_at: string;
 }

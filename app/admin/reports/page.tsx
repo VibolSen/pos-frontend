@@ -11,8 +11,8 @@ import {
   PageHeader,
   type Column,
 } from "@/components/ui";
-import { getFinancialReport } from "@/lib/api";
-import type { FinancialReport } from "@/lib/types";
+import { getFinancialReport, getReasonCodeReport } from "@/lib/api";
+import type { FinancialReport, ReasonCodeReport } from "@/lib/types";
 
 export default function AdminReportsPage() {
   const { user } = useAuth();
@@ -26,17 +26,23 @@ export default function AdminReportsPage() {
   const [from, setFrom] = useState(monthStart);
   const [to, setTo] = useState(today);
   const [report, setReport] = useState<FinancialReport | null>(null);
+  const [reasonReport, setReasonReport] = useState<ReasonCodeReport | null>(null);
   const [loading, setLoading] = useState(true);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await getFinancialReport({
+      const params = {
         from,
         to,
         outlet_id: isSuperAdmin ? undefined : outletId,
-      });
-      setReport(res.data);
+      };
+      const [finRes, reasonRes] = await Promise.all([
+        getFinancialReport(params),
+        getReasonCodeReport(params).catch(() => null),
+      ]);
+      setReport(finRes.data);
+      if (reasonRes) setReasonReport(reasonRes.data);
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : "Failed to load financial report.",
@@ -175,6 +181,82 @@ export default function AdminReportsPage() {
               />
             </div>
           </div>
+
+          {reasonReport && (
+            <div className="space-y-4">
+              <h3 className="text-sm font-semibold">
+                Staff Reason-Code Analytics (Discounts, Voids & Refunds)
+              </h3>
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <Card>
+                  <h4 className="mb-3 text-xs font-semibold uppercase tracking-wide text-zinc-500">
+                    Incidents by Staff Member
+                  </h4>
+                  {reasonReport.by_staff.length === 0 ? (
+                    <p className="text-xs text-zinc-500">
+                      No manual discounts, voids, or refunds recorded in this period.
+                    </p>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-zinc-200 text-zinc-500 dark:border-zinc-800">
+                            <th className="pb-2">Staff</th>
+                            <th className="pb-2 text-right">Discounts</th>
+                            <th className="pb-2 text-right">Voids</th>
+                            <th className="pb-2 text-right">Refunds</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                          {reasonReport.by_staff.map((st, idx) => (
+                            <tr key={`${st.user_id ?? idx}`}>
+                              <td className="py-2 font-medium">{st.staff_name}</td>
+                              <td className="py-2 text-right font-mono">
+                                {st.discount_count} (${Number(st.discount_total).toFixed(2)})
+                              </td>
+                              <td className="py-2 text-right font-mono text-amber-600 dark:text-amber-400">
+                                {st.void_count}
+                              </td>
+                              <td className="py-2 text-right font-mono text-red-600 dark:text-red-400">
+                                {st.refund_count}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </Card>
+
+                <Card>
+                  <h4 className="mb-3 text-xs font-semibold uppercase tracking-wide text-zinc-500">
+                    Manual Discount Reasons
+                  </h4>
+                  {reasonReport.discount_reasons.length === 0 ? (
+                    <p className="text-xs text-zinc-500">
+                      No manual discount reasons logged in this period.
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-zinc-100 text-xs dark:divide-zinc-800">
+                      {reasonReport.discount_reasons.map((dr, idx) => (
+                        <li key={idx} className="flex items-center justify-between py-2">
+                          <div>
+                            <p className="font-medium">{dr.reason}</p>
+                            <p className="text-[11px] text-zinc-500">
+                              {dr.staff_name} · {dr.count} time{dr.count > 1 ? "s" : ""}
+                            </p>
+                          </div>
+                          <span className="font-mono font-semibold text-amber-700 dark:text-amber-300">
+                            -${Number(dr.total_amount).toFixed(2)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Card>
+              </div>
+            </div>
+          )}
         </>
       )}
     </div>

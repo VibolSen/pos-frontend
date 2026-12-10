@@ -1,8 +1,9 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FiDollarSign, FiDownload, FiEdit2, FiPlus, FiTrash2, FiUserCheck, FiUserX } from "react-icons/fi";
+import { FiDollarSign, FiDownload, FiEdit2, FiEye, FiPlus, FiTrash2, FiUserCheck, FiUserX } from "react-icons/fi";
 import { useToast } from "@/components/ToastProvider";
 import { Button, DataTable, ImportExportBar, Input, Modal, PageHeader, Select, StatusBadge, TableToolbar, Textarea, type Column } from "@/components/ui";
 import { createDepartment, createEmployee, deleteDepartment, deleteEmployee, getDepartments, getEmployees, getOutlets, getUsers, postEmployeePayroll, updateDepartment, updateEmployee } from "@/lib/api";
@@ -183,14 +184,17 @@ export default function AdminEmployeesPage() {
 
   const empCols: Column<Employee>[] = [
     { key: "code", header: "Code", sticky: "left", stickyWidth: 110, sortValue: (e) => e.employee_code, render: (e) => <span className="font-mono text-xs text-zinc-500">{e.employee_code}</span> },
-    { key: "name", header: "Name", sticky: "left", stickyWidth: 190, sortValue: (e) => e.full_name, render: (e) => <span className="font-semibold text-zinc-900 dark:text-zinc-100">{e.full_name}</span> },
+    { key: "name", header: "Name", sticky: "left", stickyWidth: 190, sortValue: (e) => e.full_name, render: (e) => <Link href={`${pathname}/${e.id}`} className="font-semibold text-zinc-900 hover:text-emerald-600 hover:underline dark:text-zinc-100 dark:hover:text-emerald-400">{e.full_name}</Link> },
     {
       key: "actions",
       header: "Actions",
       sticky: "left",
-      stickyWidth: 145,
+      stickyWidth: 175,
       render: (e) => (
         <div className="inline-flex gap-1.5">
+          <Link href={`${pathname}/${e.id}`} aria-label={`View ${e.full_name}`} title="View Profile">
+            <Button variant="secondary" size="sm"><FiEye className="h-3.5 w-3.5" /></Button>
+          </Link>
           <Button variant="secondary" size="sm" onClick={() => openEditEmp(e)} aria-label={`Edit ${e.full_name}`} title="Edit"><FiEdit2 className="h-3.5 w-3.5" /></Button>
           {Boolean(e.is_active) && Number(e.salary ?? 0) > 0 && (
             <Button

@@ -6,28 +6,42 @@ import type {
   Category,
   CheckoutResponse,
   Customer,
+  CustomerDetail,
   CustomerOrder,
   DashboardCharts,
   DashboardSummary,
   DashboardWidgets,
   Department,
   Employee,
+  EmployeeDetail,
   EmvTransaction,
   Expense,
   ExpiredProduct,
   FinancialReport,
+  FranchiseRoyaltyReport,
   GiftCard,
+  GlJournalEntry,
   HeldCart,
   HeldCartItem,
+  IntegrationSyncLog,
   InventoryBalance,
   InventoryMovement,
+  KitchenOrder,
+  KitchenOrderItem,
   OfflineSalePayload,
   Outlet,
+  OutletDetail,
+  OverrideRequest,
   Product,
   ProductBatch,
+  ProductDetail,
+  ProductModifier,
+  ProductUnit,
   Promotion,
   PurchaseOrder,
   PurchaseOrderItem,
+  ReasonCodeReport,
+  RestaurantTable,
   RoleMatrix,
   SaleLine,
   SaleRecord,
@@ -38,8 +52,11 @@ import type {
   StockTransfer,
   StockTransferLine,
   Supplier,
+  SupplierDetail,
   SystemSettings,
+  TenantModules,
   User,
+  UserDetail,
 } from "./types";
 
 export const API_BASE_URL =
@@ -78,6 +95,18 @@ export function setStoredToken(token: string | null): void {
   }
 }
 
+let activeApiRequests = 0;
+
+function notifyApiLoading() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent("pos-api-loading", {
+        detail: { activeCount: activeApiRequests },
+      })
+    );
+  }
+}
+
 export async function apiFetch<T>(
   path: string,
   options: RequestInit & { token?: string | null } = {}
@@ -85,28 +114,36 @@ export async function apiFetch<T>(
   const { token, headers, ...rest } = options;
   const authToken = token !== undefined ? token : getStoredToken();
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...rest,
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
-      ...headers,
-    },
-  });
+  activeApiRequests += 1;
+  notifyApiLoading();
 
-  const payload = await response.json().catch(() => null);
+  try {
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+      ...rest,
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        ...headers,
+      },
+    });
 
-  if (!response.ok) {
-    if (response.status === 401 && typeof window !== "undefined") {
-      setStoredToken(null);
+    const payload = await response.json().catch(() => null);
+
+    if (!response.ok) {
+      if (response.status === 401 && typeof window !== "undefined") {
+        setStoredToken(null);
+      }
+      const message =
+        payload?.message ?? `Request failed with status ${response.status}`;
+      throw new ApiError(message, response.status, payload?.errors);
     }
-    const message =
-      payload?.message ?? `Request failed with status ${response.status}`;
-    throw new ApiError(message, response.status, payload?.errors);
-  }
 
-  return payload as T;
+    return payload as T;
+  } finally {
+    activeApiRequests = Math.max(0, activeApiRequests - 1);
+    notifyApiLoading();
+  }
 }
 
 // ---------- Auth & PIN ----------
@@ -397,7 +434,7 @@ export async function getProducts(params?: {
 }
 
 export async function getProduct(id: number) {
-  return apiFetch<{ status: string; data: Product }>(`/products/${id}`);
+  return apiFetch<{ status: string; data: ProductDetail }>(`/products/${id}`);
 }
 
 export async function lookupBarcode(code: string) {
@@ -561,7 +598,7 @@ export async function receiveInventory(payload: {
   outlet_id: number;
   po_number?: string;
   supplier_name?: string;
-  items: Array<{ product_id: number; quantity: number; unit_cost?: number }>;
+  items: Array<{ product_id: number; unit_id?: number | null; quantity: number; unit_cost?: number }>;
 }) {
   return apiFetch<{ status: string; message: string; po_number: string }>(
     "/inventory/receive",
@@ -590,11 +627,16 @@ export async function getCustomers(q?: string) {
   );
 }
 
+export async function getCustomerDetail(id: number) {
+  return apiFetch<{ status: string; data: CustomerDetail }>(`/customers/${id}`);
+}
+
 export async function createCustomer(payload: {
   name: string;
   email?: string;
   phone?: string;
   address?: string;
+  marketing_consent?: boolean;
 }) {
   return apiFetch<{ status: string; message: string; data: { id: number } }>(
     "/customers",
@@ -610,6 +652,7 @@ export async function updateCustomer(
     phone?: string;
     address?: string;
     loyalty_points?: number;
+    marketing_consent?: boolean;
   }
 ) {
   return apiFetch<{ status: string; message: string }>(`/customers/${id}`, {
@@ -628,6 +671,10 @@ export async function getSuppliers(q?: string) {
   return apiFetch<{ status: string; data: Supplier[] }>(
     `/suppliers${q ? `?q=${encodeURIComponent(q)}` : ""}`
   );
+}
+
+export async function getSupplierDetail(id: number) {
+  return apiFetch<{ status: string; data: SupplierDetail }>(`/suppliers/${id}`);
 }
 
 export async function createSupplier(payload: {
@@ -669,6 +716,10 @@ export async function getOutlets(q?: string) {
   return apiFetch<{ status: string; data: Outlet[] }>(
     `/outlets${q ? `?q=${encodeURIComponent(q)}` : ""}`
   );
+}
+
+export async function getOutletDetail(id: number) {
+  return apiFetch<{ status: string; data: OutletDetail }>(`/outlets/${id}`);
 }
 
 export async function createOutlet(payload: {
@@ -755,6 +806,10 @@ export async function getEmployees(params?: {
   );
 }
 
+export async function getEmployeeDetail(id: number) {
+  return apiFetch<{ status: string; data: EmployeeDetail }>(`/employees/${id}`);
+}
+
 export async function createEmployee(payload: {
   first_name: string;
   last_name: string;
@@ -827,6 +882,10 @@ export async function getUsers(params?: { role?: string; q?: string }) {
   return apiFetch<{ status: string; data: User[] }>(
     `/users${query ? `?${query}` : ""}`
   );
+}
+
+export async function getUserDetail(id: number) {
+  return apiFetch<{ status: string; data: UserDetail }>(`/users/${id}`);
 }
 
 export async function getRolePermissions() {
@@ -1111,7 +1170,7 @@ export async function deletePromotion(id: number) {
 export async function validatePromoCode(
   code: string,
   subtotal: number,
-  items?: Array<{ product_id: number; quantity: number }>
+  items?: Array<{ product_id: number; unit_id?: number | null; quantity: number }>
 ) {
   return apiFetch<{
     status: string;
@@ -1123,7 +1182,7 @@ export async function validatePromoCode(
 }
 
 export async function evaluatePromotions(payload: {
-  items: Array<{ product_id: number; quantity: number }>;
+  items: Array<{ product_id: number; unit_id?: number | null; quantity: number }>;
   subtotal?: number;
   code?: string | null;
 }) {
@@ -1370,6 +1429,60 @@ export async function deleteProductBatch(id: number) {
   );
 }
 
+// ---------- Dynamic Product Units / Packaging (UOM) ----------
+export async function getProductUnits(params?: {
+  product_id?: number;
+  q?: string;
+}) {
+  const qs = new URLSearchParams();
+  if (params?.product_id) qs.set("product_id", String(params.product_id));
+  if (params?.q) qs.set("q", params.q);
+  const query = qs.toString();
+  return apiFetch<{ status: string; data: ProductUnit[] }>(
+    `/inventory/units${query ? `?${query}` : ""}`
+  );
+}
+
+export async function createProductUnit(payload: {
+  product_id: number;
+  unit_name: string;
+  conversion_factor: number;
+  selling_price: number;
+  cost_price?: number | null;
+  barcode?: string | null;
+  is_default?: boolean;
+}) {
+  return apiFetch<{ status: string; message: string; data: ProductUnit }>(
+    "/inventory/units",
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}
+
+export async function updateProductUnit(
+  id: number,
+  payload: Partial<{
+    unit_name: string;
+    conversion_factor: number;
+    selling_price: number;
+    cost_price: number | null;
+    barcode: string | null;
+    is_default: boolean;
+    is_active: boolean;
+  }>
+) {
+  return apiFetch<{ status: string; message: string; data: ProductUnit }>(
+    `/inventory/units/${id}`,
+    { method: "PUT", body: JSON.stringify(payload) }
+  );
+}
+
+export async function deleteProductUnit(id: number) {
+  return apiFetch<{ status: string; message: string }>(
+    `/inventory/units/${id}`,
+    { method: "DELETE" }
+  );
+}
+
 // ---------- Gift Cards ----------
 export async function getGiftCards(q?: string) {
   return apiFetch<{ status: string; data: GiftCard[] }>(
@@ -1530,4 +1643,271 @@ export async function getStaffLeaderboard(params?: {
     status: string;
     data: { range: { from: string; to: string }; leaders: StaffLeader[] };
   }>(`/reports/leaderboard${query ? `?${query}` : ""}`);
+}
+
+// ---------- Reason-Code Analytics (#38) ----------
+export async function getReasonCodeReport(params?: {
+  from?: string;
+  to?: string;
+  outlet_id?: number;
+}) {
+  const qs = new URLSearchParams();
+  if (params?.from) qs.set("from", params.from);
+  if (params?.to) qs.set("to", params.to);
+  if (params?.outlet_id) qs.set("outlet_id", String(params.outlet_id));
+  const query = qs.toString();
+  return apiFetch<{ status: string; data: ReasonCodeReport }>(
+    `/reports/reason-codes${query ? `?${query}` : ""}`
+  );
+}
+
+// ---------- POS Terminal Tile Layout (#40) ----------
+export async function getTileLayout() {
+  return apiFetch<{ status: string; data: { product_ids: number[] } }>(
+    "/pos/tile-layout"
+  );
+}
+
+export async function saveTileLayout(productIds: number[]) {
+  return apiFetch<{
+    status: string;
+    message: string;
+    data: { product_ids: number[] };
+  }>("/pos/tile-layout", {
+    method: "PUT",
+    body: JSON.stringify({ product_ids: productIds }),
+  });
+}
+
+// ---------- Restaurant / F&B Tables, Modifiers & KDS (#36) ----------
+export async function getRestaurantTables(params?: {
+  outlet_id?: number;
+  status?: string;
+}) {
+  const qs = new URLSearchParams();
+  if (params?.outlet_id) qs.set("outlet_id", String(params.outlet_id));
+  if (params?.status) qs.set("status", params.status);
+  const query = qs.toString();
+  return apiFetch<{ status: string; data: RestaurantTable[] }>(
+    `/restaurant/tables${query ? `?${query}` : ""}`
+  );
+}
+
+export async function createRestaurantTable(payload: {
+  name: string;
+  zone?: string;
+  seats?: number;
+  outlet_id?: number;
+  notes?: string;
+}) {
+  return apiFetch<{ status: string; message: string; data: RestaurantTable }>(
+    "/restaurant/tables",
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}
+
+export async function updateRestaurantTable(
+  id: number,
+  payload: Partial<{
+    name: string;
+    zone: string;
+    seats: number;
+    status: "open" | "occupied" | "waiting_bill" | "cleaning";
+    notes: string;
+  }>
+) {
+  return apiFetch<{ status: string; message: string; data: RestaurantTable }>(
+    `/restaurant/tables/${id}`,
+    { method: "PUT", body: JSON.stringify(payload) }
+  );
+}
+
+export async function deleteRestaurantTable(id: number) {
+  return apiFetch<{ status: string; message: string }>(
+    `/restaurant/tables/${id}`,
+    { method: "DELETE" }
+  );
+}
+
+export async function updateRestaurantTableStatus(
+  id: number,
+  status: "open" | "occupied" | "waiting_bill" | "cleaning"
+) {
+  return apiFetch<{ status: string; data: RestaurantTable }>(
+    `/restaurant/tables/${id}/status`,
+    { method: "PATCH", body: JSON.stringify({ status }) }
+  );
+}
+
+export async function transferRestaurantTable(
+  id: number,
+  targetTableId: number
+) {
+  return apiFetch<{ status: string; message: string }>(
+    `/restaurant/tables/${id}/transfer`,
+    { method: "POST", body: JSON.stringify({ target_table_id: targetTableId }) }
+  );
+}
+
+export async function getProductModifiers(productId?: number) {
+  const qs = productId ? `?product_id=${productId}` : "";
+  return apiFetch<{ status: string; data: ProductModifier[] }>(
+    `/restaurant/modifiers${qs}`
+  );
+}
+
+export async function createProductModifier(payload: {
+  product_id?: number | null;
+  group_name?: string;
+  name: string;
+  price_delta?: number;
+  is_required?: boolean;
+}) {
+  return apiFetch<{ status: string; message: string; data: ProductModifier }>(
+    "/restaurant/modifiers",
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}
+
+export async function deleteProductModifier(id: number) {
+  return apiFetch<{ status: string; message: string }>(
+    `/restaurant/modifiers/${id}`,
+    { method: "DELETE" }
+  );
+}
+
+export async function getKitchenOrders(params?: {
+  outlet_id?: number;
+  status?: string;
+  station?: string;
+}) {
+  const qs = new URLSearchParams();
+  if (params?.outlet_id) qs.set("outlet_id", String(params.outlet_id));
+  if (params?.status) qs.set("status", params.status);
+  if (params?.station) qs.set("station", params.station);
+  const query = qs.toString();
+  return apiFetch<{ status: string; data: KitchenOrder[] }>(
+    `/kds/orders${query ? `?${query}` : ""}`
+  );
+}
+
+export async function fireKitchenOrder(payload: {
+  outlet_id?: number;
+  sale_id?: number;
+  table_id?: number | null;
+  order_type?: "dine_in" | "takeaway" | "delivery";
+  station?: string;
+  notes?: string;
+  items: KitchenOrderItem[];
+}) {
+  return apiFetch<{ status: string; message: string; data: KitchenOrder }>(
+    "/kds/orders",
+    { method: "POST", body: JSON.stringify(payload) }
+  );
+}
+
+export async function updateKitchenOrderStatus(
+  id: number,
+  status: "pending" | "preparing" | "ready" | "served"
+) {
+  return apiFetch<{ status: string; message: string; data: KitchenOrder }>(
+    `/kds/orders/${id}/status`,
+    { method: "PATCH", body: JSON.stringify({ status }) }
+  );
+}
+
+// ---------- B2B Franchise & Tenant Modules (#37) ----------
+export async function getTenantModules() {
+  return apiFetch<{ status: string; data: TenantModules }>("/tenant/modules");
+}
+
+export async function updateTenantModules(payload: Partial<TenantModules>) {
+  return apiFetch<{ status: string; data: TenantModules }>("/tenant/modules", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getFranchiseRoyalties(params?: {
+  from?: string;
+  to?: string;
+}) {
+  const qs = new URLSearchParams();
+  if (params?.from) qs.set("from", params.from);
+  if (params?.to) qs.set("to", params.to);
+  const query = qs.toString();
+  return apiFetch<{ status: string; data: FranchiseRoyaltyReport }>(
+    `/franchise/royalties${query ? `?${query}` : ""}`
+  );
+}
+
+// ---------- Remote QR Supervisor Override (#41) ----------
+export async function createOverrideRequest(payload?: {
+  action?: string;
+  reason?: string;
+}) {
+  return apiFetch<{ status: string; data: OverrideRequest }>(
+    "/auth/override-requests",
+    { method: "POST", body: JSON.stringify(payload ?? {}) }
+  );
+}
+
+export async function getOverrideRequestStatus(token: string) {
+  return apiFetch<{ status: string; data: OverrideRequest }>(
+    `/auth/override-requests/${encodeURIComponent(token)}`
+  );
+}
+
+export async function approveOverrideRequest(
+  token: string,
+  decision: "approved" | "rejected" = "approved"
+) {
+  return apiFetch<{ status: string; message: string; data: OverrideRequest }>(
+    `/auth/override-requests/${encodeURIComponent(token)}/approve`,
+    { method: "POST", body: JSON.stringify({ decision }) }
+  );
+}
+
+// ---------- ERP & E-Commerce Integrations (#41 & #42) ----------
+export async function exportErpGl(payload: {
+  provider: "quickbooks" | "xero" | "sap";
+  from?: string;
+  to?: string;
+}) {
+  return apiFetch<{
+    status: string;
+    message: string;
+    data: {
+      provider: string;
+      range: { from: string; to: string };
+      entries: GlJournalEntry[];
+    };
+  }>("/integrations/erp/export-gl", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function syncEcommerceCatalog(payload: {
+  provider: "shopify" | "woocommerce";
+  store_url?: string;
+}) {
+  return apiFetch<{
+    status: string;
+    message: string;
+    data: {
+      provider: string;
+      synced_count: number;
+      synced_at: string;
+    };
+  }>("/integrations/ecommerce/sync", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getIntegrationLogs() {
+  return apiFetch<{ status: string; data: IntegrationSyncLog[] }>(
+    "/integrations/logs"
+  );
 }

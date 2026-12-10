@@ -91,6 +91,7 @@ export function printThermalReceipt({
 
   const singleReceiptBody = `
   <div class="receipt-copy">
+    ${sale.status === "training" ? `<div class="center" style="border:1px solid #000;padding:3px;font-weight:700;font-size:11px;margin-bottom:6px;">*** TRAINING RECEIPT — NOT A REAL SALE ***</div>` : ""}
     <div class="center">
       ${showLogo ? `<img src="${escapeHtml(settings!.store_logo_url!)}" alt="Logo" style="max-height:42px;max-width:120px;margin:0 auto 4px;display:block;object-fit:contain;" />` : ""}
       <div style="font-size:14px;font-weight:700;">${escapeHtml(effectiveName)}</div>
@@ -103,8 +104,10 @@ export function printThermalReceipt({
     <div class="divider"></div>
     <div style="font-size:10px;">
       <div>Receipt: <strong>${escapeHtml(sale.receipt_number)}</strong></div>
+      ${sale.tax_invoice_number ? `<div>Tax Invoice: <strong>${escapeHtml(sale.tax_invoice_number)}</strong></div>` : ""}
       <div>Date: ${escapeHtml(new Date(sale.created_at).toLocaleString())}</div>
       ${showCashier ? `<div>Cashier: ${escapeHtml(sale.cashier_name!)}</div>` : ""}
+      ${sale.order_type ? `<div>Order Type: ${escapeHtml(sale.order_type.replace("_", " ").toUpperCase())}</div>` : ""}
       <div>Status: ${escapeHtml(sale.status.toUpperCase())}</div>
       ${sale.tender_type ? `<div>Tender: ${escapeHtml(sale.tender_type.toUpperCase())}</div>` : ""}
     </div>
@@ -115,6 +118,7 @@ export function printThermalReceipt({
       <tr><td>Subtotal</td><td style="text-align:right;">$${Number(sale.subtotal).toFixed(2)}</td></tr>
       <tr><td>Discount</td><td style="text-align:right;">-$${Number(sale.discount_total).toFixed(2)}</td></tr>
       <tr><td>${escapeHtml(taxLabel)}</td><td style="text-align:right;">$${Number(sale.tax_total).toFixed(2)}</td></tr>
+      ${Number(sale.service_charge ?? 0) > 0 ? `<tr><td>Service Charge</td><td style="text-align:right;">$${Number(sale.service_charge).toFixed(2)}</td></tr>` : ""}
       <tr class="grand"><td>TOTAL</td><td style="text-align:right;">$${Number(sale.grand_total).toFixed(2)}</td></tr>
       ${showKhr ? `<tr><td style="font-weight:600;">KHR (@${khrRate})</td><td style="text-align:right;font-weight:600;">${khrTotal.toLocaleString()} ៛</td></tr>` : ""}
     </table>

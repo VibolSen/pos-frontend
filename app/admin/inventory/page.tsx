@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { FiCheck, FiDownload, FiEdit2, FiLayers, FiPlus, FiRepeat, FiSliders, FiTrash2 } from "react-icons/fi";
+import { FiBox, FiCheck, FiDownload, FiEdit2, FiEye, FiLayers, FiPlus, FiRepeat, FiSliders, FiTrash2 } from "react-icons/fi";
 import { useAuth } from "@/components/AuthProvider";
 import { useToast } from "@/components/ToastProvider";
 import {
@@ -19,8 +19,10 @@ import {
 import {
   adjustInventory,
   createProductBatch,
+  createProductUnit,
   createStockTransfer,
   deleteProductBatch,
+  deleteProductUnit,
   deleteStockTransfer,
   getExpiredInventory,
   getInventoryBalances,
@@ -28,10 +30,13 @@ import {
   getOutlets,
   getProductBatches,
   getProducts,
+  getProductUnits,
+  getStockTransfer,
   getStockTransfers,
   receiveInventory,
   receiveStockTransfer,
   updateProductBatch,
+  updateProductUnit,
   updateStockTransfer,
 } from "@/lib/api";
 import { exportToExcel } from "@/lib/spreadsheet";
@@ -42,7 +47,9 @@ import type {
   Outlet,
   Product,
   ProductBatch,
+  ProductUnit,
   StockTransfer,
+  StockTransferLine,
 } from "@/lib/types";
 
 export default function AdminInventoryPage() {
@@ -51,7 +58,7 @@ export default function AdminInventoryPage() {
   const outletId = user?.outlet_id ?? 1;
 
   const [tab, setTab] = useState<
-    "balances" | "movements" | "expired" | "transfers" | "batches"
+    "balances" | "movements" | "expired" | "transfers" | "batches" | "units"
   >("balances");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -65,6 +72,7 @@ export default function AdminInventoryPage() {
   const [expired, setExpired] = useState<ExpiredProduct[]>([]);
   const [transfers, setTransfers] = useState<StockTransfer[]>([]);
   const [batches, setBatches] = useState<ProductBatch[]>([]);
+  const [units, setUnits] = useState<ProductUnit[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [outlets, setOutlets] = useState<Outlet[]>([]);
 
@@ -72,6 +80,7 @@ export default function AdminInventoryPage() {
   const [poNumber, setPoNumber] = useState("");
   const [supplierName, setSupplierName] = useState("");
   const [receiveProductId, setReceiveProductId] = useState("");
+  const [receiveUnitId, setReceiveUnitId] = useState("");
   const [receiveQty, setReceiveQty] = useState("10");
   const [receiveCost, setReceiveCost] = useState("");
 
@@ -88,6 +97,7 @@ export default function AdminInventoryPage() {
 
   const [transferOpen, setTransferOpen] = useState(false);
   const [editingTransfer, setEditingTransfer] = useState<StockTransfer | null>(null);
+  const [transferDetail, setTransferDetail] = useState<{ transfer: StockTransfer; lines: StockTransferLine[] } | null>(null);
   const [toOutletId, setToOutletId] = useState("");
   const [transferProductId, setTransferProductId] = useState("");
   const [transferQty, setTransferQty] = useState("5");
@@ -106,12 +116,22 @@ export default function AdminInventoryPage() {
   const [batchStatus, setBatchStatus] = useState<"active" | "depleted" | "expired" | "recalled">("active");
   const [batchNotes, setBatchNotes] = useState("");
 
+  const [unitOpen, setUnitOpen] = useState(false);
+  const [editingUnit, setEditingUnit] = useState<ProductUnit | null>(null);
+  const [unitProductId, setUnitProductId] = useState("");
+  const [unitName, setUnitName] = useState("");
+  const [unitFactor, setUnitFactor] = useState("1");
+  const [unitSellPrice, setUnitSellPrice] = useState("0");
+  const [unitCostPrice, setUnitCostPrice] = useState("");
+  const [unitBarcode, setUnitBarcode] = useState("");
+  const [unitIsDefault, setUnitIsDefault] = useState(false);
+
   const [submitting, setSubmitting] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [balRes, movRes, expRes, trfRes, batchRes, prodRes, outRes] =
+      const [balRes, movRes, expRes, trfRes, batchRes, unitRes, prodRes, outRes] =
         await Promise.all([
           getInventoryBalances({
             outlet_id: outletId,
@@ -132,6 +152,9 @@ export default function AdminInventoryPage() {
             outlet_id: outletId,
             q: search || undefined,
           }).catch(() => ({ data: [] as ProductBatch[] })),
+          getProductUnits({
+            q: search || undefined,
+          }).catch(() => ({ data: [] as ProductUnit[] })),
           getProducts({ outlet_id: outletId }),
           getOutlets().catch(() => ({ data: [] as Outlet[] })),
         ]);
@@ -140,6 +163,7 @@ export default function AdminInventoryPage() {
       setExpired(expRes.data);
       setTransfers(trfRes.data);
       setBatches(batchRes.data);
+      setUnits(unitRes.data);
       setProducts(prodRes.data);
       setOutlets(outRes.data);
     } catch (err) {
@@ -168,6 +192,7 @@ export default function AdminInventoryPage() {
         items: [
           {
             product_id: Number(receiveProductId),
+            unit_id: receiveUnitId ? Number(receiveUnitId) : null,
             quantity: Number(receiveQty),
             unit_cost: receiveCost ? Number(receiveCost) : undefined,
           },
@@ -175,6 +200,7 @@ export default function AdminInventoryPage() {
       });
       showToast("Stock received and ledger updated.", "success");
       setReceiveOpen(false);
+      setReceiveUnitId("");
       setPoNumber("");
       setSupplierName("");
       loadData();
@@ -249,6 +275,15 @@ export default function AdminInventoryPage() {
       );
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleViewTransfer(id: number) {
+    try {
+      const res = await getStockTransfer(id);
+      setTransferDetail(res.data);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to load transfer details.", "error");
     }
   }
 
@@ -352,6 +387,78 @@ export default function AdminInventoryPage() {
         err instanceof Error ? err.message : "Failed to delete batch.",
         "error"
       );
+    }
+  }
+
+  function openCreateUnit() {
+    setEditingUnit(null);
+    const firstProd = products[0];
+    setUnitProductId(firstProd ? String(firstProd.id) : "");
+    setUnitName("");
+    setUnitFactor("6");
+    setUnitSellPrice(firstProd ? String((Number(firstProd.price ?? 0) * 6).toFixed(2)) : "0");
+    setUnitCostPrice("");
+    setUnitBarcode("");
+    setUnitIsDefault(false);
+    setUnitOpen(true);
+  }
+
+  function openEditUnit(u: ProductUnit) {
+    setEditingUnit(u);
+    setUnitProductId(String(u.product_id));
+    setUnitName(u.unit_name);
+    setUnitFactor(String(u.conversion_factor));
+    setUnitSellPrice(String(u.selling_price));
+    setUnitCostPrice(u.cost_price != null ? String(u.cost_price) : "");
+    setUnitBarcode(u.barcode ?? "");
+    setUnitIsDefault(Boolean(u.is_default));
+    setUnitOpen(true);
+  }
+
+  async function handleSaveUnit(e: FormEvent) {
+    e.preventDefault();
+    setSubmitting(true);
+    try {
+      if (editingUnit) {
+        await updateProductUnit(editingUnit.id, {
+          unit_name: unitName,
+          conversion_factor: Number(unitFactor) || 1,
+          selling_price: Number(unitSellPrice) || 0,
+          cost_price: unitCostPrice ? Number(unitCostPrice) : null,
+          barcode: unitBarcode.trim() || null,
+          is_default: unitIsDefault,
+        });
+        showToast(`Unit "${unitName}" updated.`, "success");
+      } else {
+        await createProductUnit({
+          product_id: Number(unitProductId),
+          unit_name: unitName,
+          conversion_factor: Number(unitFactor) || 1,
+          selling_price: Number(unitSellPrice) || 0,
+          cost_price: unitCostPrice ? Number(unitCostPrice) : null,
+          barcode: unitBarcode.trim() || null,
+          is_default: unitIsDefault,
+        });
+        showToast(`Unit "${unitName}" created.`, "success");
+      }
+      setUnitOpen(false);
+      setEditingUnit(null);
+      loadData();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to save product unit.", "error");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleDeleteUnit(u: ProductUnit) {
+    if (!window.confirm(`Delete unit "${u.unit_name}" for ${u.product_name ?? "this product"}?`)) return;
+    try {
+      await deleteProductUnit(u.id);
+      showToast(`Unit "${u.unit_name}" deleted.`, "info");
+      loadData();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to delete unit.", "error");
     }
   }
 
@@ -476,46 +583,56 @@ export default function AdminInventoryPage() {
       key: "actions",
       header: "Actions",
       sticky: "left",
-      stickyWidth: 140,
-      render: (t) =>
-        t.status === "dispatched" ? (
-          <div className="inline-flex gap-1.5">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                setEditingTransfer(t);
-                setToOutletId(String(t.to_outlet_id));
-                setTransferNotes(t.notes ?? "");
-                setTransferOpen(true);
-              }}
-              aria-label={`Edit ${t.transfer_number}`}
-              title="Edit Transfer"
-            >
-              <FiEdit2 className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              variant="success"
-              size="sm"
-              onClick={() => handleReceiveTransfer(t.id)}
-              aria-label={`Receive ${t.transfer_number}`}
-              title="Mark Received"
-            >
-              <FiCheck className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              variant="danger"
-              size="sm"
-              onClick={() => handleDeleteTransfer(t)}
-              aria-label={`Cancel ${t.transfer_number}`}
-              title="Cancel & Restore Stock"
-            >
-              <FiTrash2 className="h-3.5 w-3.5" />
-            </Button>
-          </div>
-        ) : (
-          <span className="text-xs text-zinc-400">—</span>
-        ),
+      stickyWidth: 170,
+      render: (t) => (
+        <div className="inline-flex gap-1.5">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => handleViewTransfer(t.id)}
+            aria-label={`View ${t.transfer_number}`}
+            title="View Transfer Items"
+          >
+            <FiEye className="h-3.5 w-3.5" />
+          </Button>
+          {t.status === "dispatched" && (
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setEditingTransfer(t);
+                  setToOutletId(String(t.to_outlet_id));
+                  setTransferNotes(t.notes ?? "");
+                  setTransferOpen(true);
+                }}
+                aria-label={`Edit ${t.transfer_number}`}
+                title="Edit Transfer"
+              >
+                <FiEdit2 className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                variant="success"
+                size="sm"
+                onClick={() => handleReceiveTransfer(t.id)}
+                aria-label={`Receive ${t.transfer_number}`}
+                title="Mark Received"
+              >
+                <FiCheck className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => handleDeleteTransfer(t)}
+                aria-label={`Cancel ${t.transfer_number}`}
+                title="Cancel & Restore Stock"
+              >
+                <FiTrash2 className="h-3.5 w-3.5" />
+              </Button>
+            </>
+          )}
+        </div>
+      ),
     },
     { key: "to", header: "To", sortValue: (t) => t.to_outlet_name ?? "", render: (t) => <span>{t.to_outlet_name ?? "—"}</span> },
     {
@@ -581,6 +698,64 @@ export default function AdminInventoryPage() {
     },
     { key: "notes", header: "Notes", render: (b) => <span className="text-xs text-zinc-500">{b.notes ?? "—"}</span> },
   ];
+
+  const unitCols: Column<ProductUnit>[] = [
+    {
+      key: "product",
+      header: "Product",
+      sticky: "left",
+      stickyWidth: 210,
+      sortValue: (u) => u.product_name ?? "",
+      render: (u) => (
+        <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+          {u.product_name ?? `#${u.product_id}`}{" "}
+          {u.product_sku && <span className="font-mono text-xs font-normal text-zinc-400">({u.product_sku})</span>}
+        </span>
+      ),
+    },
+    {
+      key: "unit_name",
+      header: "Unit / Pack",
+      sticky: "left",
+      stickyWidth: 130,
+      sortValue: (u) => u.unit_name,
+      render: (u) => (
+        <span className="font-medium">
+          {u.unit_name}{" "}
+          {Boolean(u.is_default) && <StatusBadge label="Default" tone="info" />}
+        </span>
+      ),
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      sticky: "left",
+      stickyWidth: 105,
+      render: (u) => (
+        <div className="inline-flex gap-1.5">
+          <Button variant="secondary" size="sm" onClick={() => openEditUnit(u)} aria-label={`Edit ${u.unit_name}`} title="Edit Unit">
+            <FiEdit2 className="h-3.5 w-3.5" />
+          </Button>
+          <Button variant="danger" size="sm" onClick={() => handleDeleteUnit(u)} aria-label={`Delete ${u.unit_name}`} title="Delete Unit">
+            <FiTrash2 className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      ),
+    },
+    { key: "factor", header: "Base Qty (×)", align: "right", sortValue: (u) => u.conversion_factor, render: (u) => <span className="font-mono font-semibold">×{u.conversion_factor}</span> },
+    { key: "sell", header: "Selling Price", align: "right", sortValue: (u) => Number(u.selling_price), render: (u) => <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">${Number(u.selling_price).toFixed(2)}</span> },
+    { key: "cost", header: "Unit Cost", align: "right", sortValue: (u) => Number(u.cost_price ?? 0), render: (u) => <span className="font-mono text-zinc-500">{u.cost_price != null ? `$${Number(u.cost_price).toFixed(2)}` : "—"}</span> },
+    { key: "barcode", header: "Unit Barcode", render: (u) => <span className="font-mono text-xs text-zinc-500">{u.barcode ?? "—"}</span> },
+  ];
+
+  const selectedReceiveProduct = useMemo(
+    () => products.find((p) => String(p.id) === receiveProductId) ?? null,
+    [products, receiveProductId]
+  );
+  const selectedReceiveUnit = useMemo(
+    () => selectedReceiveProduct?.units?.find((u) => String(u.id) === receiveUnitId) ?? null,
+    [selectedReceiveProduct, receiveUnitId]
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -659,13 +834,17 @@ export default function AdminInventoryPage() {
               <FiLayers className="h-4 w-4" />
               <span>New Batch</span>
             </Button>
+            <Button variant="secondary" onClick={openCreateUnit}>
+              <FiBox className="h-4 w-4" />
+              <span>New Unit</span>
+            </Button>
           </>
         }
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
-          {(["balances", "movements", "expired", "transfers", "batches"] as const).map(
+          {(["balances", "movements", "expired", "transfers", "batches", "units"] as const).map(
             (t) => (
               <Button
                 key={t}
@@ -678,7 +857,13 @@ export default function AdminInventoryPage() {
                 }}
                 className="capitalize"
               >
-                {t === "expired" ? "Expiry Alerts" : t === "batches" ? "Batches / Lots" : t}
+                {t === "expired"
+                  ? "Expiry Alerts"
+                  : t === "batches"
+                    ? "Batches / Lots"
+                    : t === "units"
+                      ? `Units / Packaging (${units.length})`
+                      : t}
               </Button>
             )
           )}
@@ -774,7 +959,9 @@ export default function AdminInventoryPage() {
                 ? expiredCols
                 : tab === "transfers"
                   ? transferCols
-                  : batchCols
+                  : tab === "batches"
+                    ? batchCols
+                    : unitCols
           )
             .filter((c) => c.sortValue)
             .map((c) => ({ key: c.key, label: c.header }))}
@@ -958,21 +1145,63 @@ export default function AdminInventoryPage() {
         />
       )}
 
+      {tab === "units" && (
+        <DataTable
+          columns={unitCols}
+          data={units}
+          rowKey={(u) => u.id}
+          loading={loading}
+          emptyMessage="No custom units defined yet. Click 'New Unit' to add packaging units (e.g. កំប៉ុង ×1, យួរ ×6, កេះ ×24)."
+          sortKey={sortKey}
+          sortDir={sortDir}
+          onSortChange={(k, d) => {
+            setSortKey(k);
+            setSortDir(d);
+          }}
+        />
+      )}
+
       <Modal open={receiveOpen} onClose={() => setReceiveOpen(false)} title="Receive Stock (PO)">
         <form onSubmit={handleReceive} className="flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-3">
             <Input placeholder="PO Number (optional)" value={poNumber} onChange={(e) => setPoNumber(e.target.value)} />
             <Input placeholder="Supplier (optional)" value={supplierName} onChange={(e) => setSupplierName(e.target.value)} />
           </div>
-          <Select required value={receiveProductId} onChange={(e) => setReceiveProductId(e.target.value)}>
+          <Select
+            required
+            value={receiveProductId}
+            onChange={(e) => {
+              setReceiveProductId(e.target.value);
+              setReceiveUnitId("");
+            }}
+          >
             {products.map((p) => (
               <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>
             ))}
           </Select>
+          {selectedReceiveProduct?.units && selectedReceiveProduct.units.length > 0 && (
+            <Select
+              label="Receive Unit (optional)"
+              value={receiveUnitId}
+              onChange={(e) => setReceiveUnitId(e.target.value)}
+            >
+              <option value="">Base Unit (×1)</option>
+              {selectedReceiveProduct.units.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.unit_name} (×{u.conversion_factor} base units)
+                </option>
+              ))}
+            </Select>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <Input type="number" min="1" required placeholder="Quantity" value={receiveQty} onChange={(e) => setReceiveQty(e.target.value)} />
             <Input type="number" step="0.01" min="0" placeholder="Unit Cost (optional)" value={receiveCost} onChange={(e) => setReceiveCost(e.target.value)} />
           </div>
+          {selectedReceiveUnit && (
+            <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
+              Will add {(Number(receiveQty) || 0) * selectedReceiveUnit.conversion_factor} base units ({receiveQty} × {selectedReceiveUnit.unit_name})
+            </p>
+          )}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setReceiveOpen(false)}>Cancel</Button>
             <Button type="submit" disabled={submitting}>{submitting ? "Receiving..." : "Confirm Receive"}</Button>
@@ -1108,6 +1337,136 @@ export default function AdminInventoryPage() {
             </Button>
             <Button type="submit" disabled={submitting}>
               {submitting ? "Saving..." : editingBatch ? "Save Batch" : "Create Batch"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+      <Modal
+        open={Boolean(transferDetail)}
+        onClose={() => setTransferDetail(null)}
+        title={`Transfer ${transferDetail?.transfer.transfer_number ?? ""}`}
+        subtitle={
+          transferDetail
+            ? `${transferDetail.transfer.from_outlet_name ?? "Source"} → ${transferDetail.transfer.to_outlet_name ?? "Destination"} · Status: ${transferDetail.transfer.status}`
+            : undefined
+        }
+      >
+        {transferDetail && (
+          <div className="space-y-4 text-sm">
+            {transferDetail.transfer.notes && (
+              <p className="rounded-xl bg-zinc-50 px-3 py-2 text-xs text-zinc-600 dark:bg-zinc-950 dark:text-zinc-400">
+                Notes: {transferDetail.transfer.notes}
+              </p>
+            )}
+            <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+              {transferDetail.lines.map((line) => (
+                <li key={line.id} className="flex items-center justify-between py-2">
+                  <div>
+                    <p className="font-medium">{line.product_name ?? `Product #${line.product_id}`}</p>
+                    {line.sku && <p className="font-mono text-xs text-zinc-500">{line.sku}</p>}
+                  </div>
+                  <span className="font-mono font-semibold">×{line.quantity}</span>
+                </li>
+              ))}
+            </ul>
+            {transferDetail.transfer.status === "dispatched" && (
+              <div className="flex justify-end border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <Button
+                  variant="success"
+                  size="sm"
+                  onClick={async () => {
+                    await handleReceiveTransfer(transferDetail.transfer.id);
+                    setTransferDetail(null);
+                  }}
+                >
+                  <FiCheck className="h-4 w-4" />
+                  <span>Mark Received</span>
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+      <Modal
+        open={unitOpen}
+        onClose={() => {
+          setUnitOpen(false);
+          setEditingUnit(null);
+        }}
+        title={editingUnit ? `Edit Unit — ${editingUnit.unit_name}` : "Add Dynamic Product Unit / Pack"}
+      >
+        <form onSubmit={handleSaveUnit} className="flex flex-col gap-4">
+          {!editingUnit && (
+            <Select label="Product" required value={unitProductId} onChange={(e) => setUnitProductId(e.target.value)}>
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>{p.name} ({p.sku}) — Base ${Number(p.price).toFixed(2)}</option>
+              ))}
+            </Select>
+          )}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Input
+              label="Unit Name"
+              required
+              placeholder="e.g. កំប៉ុង / យួរ / កេះ / Box"
+              value={unitName}
+              onChange={(e) => setUnitName(e.target.value)}
+            />
+            <Input
+              label="Base Units per Pack (×)"
+              type="number"
+              min="1"
+              required
+              placeholder="e.g. 1, 6, 24"
+              value={unitFactor}
+              onChange={(e) => setUnitFactor(e.target.value)}
+            />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Input
+              label="Selling Price ($)"
+              type="number"
+              step="0.01"
+              min="0"
+              required
+              value={unitSellPrice}
+              onChange={(e) => setUnitSellPrice(e.target.value)}
+            />
+            <Input
+              label="Unit Cost ($ optional)"
+              type="number"
+              step="0.01"
+              min="0"
+              value={unitCostPrice}
+              onChange={(e) => setUnitCostPrice(e.target.value)}
+            />
+          </div>
+          <Input
+            label="Unit Barcode (optional — auto-selects this unit when scanned)"
+            placeholder="Scan or type pack/case barcode..."
+            value={unitBarcode}
+            onChange={(e) => setUnitBarcode(e.target.value)}
+          />
+          <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-zinc-600 dark:text-zinc-300">
+            <input
+              type="checkbox"
+              checked={unitIsDefault}
+              onChange={(e) => setUnitIsDefault(e.target.checked)}
+              className="h-4 w-4 accent-emerald-600"
+            />
+            <span>Set as default POS unit for this product</span>
+          </label>
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setUnitOpen(false);
+                setEditingUnit(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={submitting}>
+              {submitting ? "Saving..." : editingUnit ? "Save Unit" : "Create Unit"}
             </Button>
           </div>
         </form>

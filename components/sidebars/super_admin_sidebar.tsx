@@ -17,6 +17,16 @@ export const SUPER_ADMIN_NAV_GROUPS: SidebarNavGroup[] = [
         roles: ["super_admin"],
       },
       {
+        href: "/super_admin/tables",
+        label: "Floor Plan & Tables",
+        roles: ["super_admin"],
+      },
+      {
+        href: "/kds",
+        label: "Kitchen Display (KDS)",
+        roles: ["super_admin"],
+      },
+      {
         href: "/super_admin/sales",
         label: "Sales & Refunds",
         roles: ["super_admin"],

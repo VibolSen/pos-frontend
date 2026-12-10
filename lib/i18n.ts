@@ -519,9 +519,124 @@ const KM_TRANSLATIONS: Record<string, string> = {
   "Scope": "វិសាលភាព",
   "Free Reward": "ទំនិញថែមឥតគិតថ្លៃ",
   "Auto-Applied Promos": "ប្រូម៉ូសិនអនុវត្តស្វ័យប្រវត្តិ",
+
+  // Multi-Unit / Packaging (UOM) & Inventory
+  "Units / Packaging": "ឯកតា / កញ្ចប់",
+  "New Unit": "ឯកតាថ្មី",
+  "Unit / Pack": "ឯកតា / កញ្ចប់",
+  "Unit Name": "ឈ្មោះឯកតា",
+  "Base Qty (×)": "ចំនួនមូលដ្ឋាន (×)",
+  "Base Units per Pack (×)": "ចំនួនឯកតាមូលដ្ឋានក្នុងមួយកញ្ចប់ (×)",
+  "Selling Price ($)": "តម្លៃលក់ ($)",
+  "Unit Cost ($ optional)": "ថ្លៃដើមឯកតា ($ ស្រេចចិត្ត)",
+  "Unit Barcode": "បាកូដឯកតា",
+  "Unit Barcode (optional — auto-selects this unit when scanned)":
+    "បាកូដឯកតា (ស្រេចចិត្ត — ជ្រើសរើសឯកតាស្វ័យប្រវត្តិពេលស្កេន)",
+  "Receive Unit (optional)": "ឯកតាទទួលស្តុក (ស្រេចចិត្ត)",
+  "Base Unit (×1)": "ឯកតាមូលដ្ឋាន (×1)",
+  "Add Dynamic Product Unit / Pack": "បន្ថែមឯកតា / កញ្ចប់ផលិតផល",
+  "Create Unit": "បង្កើតឯកតា",
+  "Save Unit": "រក្សាទុកឯកតា",
+  "Batches / Lots": "ឡូត៍ / បាច់ផលិតផល",
+  "New Batch": "បាច់ថ្មី",
+
+  // 2-Stage POS Checkout & Payment Modal
+  "Checkout & Payment": "គិតលុយ និងការទូទាត់",
+  "Amount Due": "ទឹកប្រាក់ត្រូវបង់",
+  "Payment Method": "វិធីសាស្រ្តទូទាត់",
+  "Cash Tendered ($)": "សាច់ប្រាក់ទទួលបាន ($)",
+  "Exact": "គ្រប់ចំនួន",
+  "Change Due": "ប្រាក់អាប់",
+  "Confirm Payment": "បញ្ជាក់ការទូទាត់",
+  "Back": "ត្រឡប់ក្រោយ",
+  "Manual Discount ($)": "បញ្ចុះតម្លៃដោយដៃ ($)",
+  "Promo Code": "កូដប្រូម៉ូសិន",
+  "Additional Tax ($)": "ពន្ធបន្ថែម ($)",
+  "Ask customer to scan QR, then confirm payment below.":
+    "សូមឱ្យអតិថិជនស្កេន QR រួចបញ្ជាក់ការទូទាត់ខាងក្រោម។",
+  "Click Confirm Payment to send the amount to the EMV card terminal.":
+    "ចុច បញ្ជាក់ការទូទាត់ ដើម្បីផ្ញើចំនួនទឹកប្រាក់ទៅម៉ាស៊ីនកាត EMV។",
+
+  // HRM Payroll, Users & Security
+  "Post Payroll": "កត់ត្រាប្រាក់ខែ",
+  "POS Account": "គណនី POS",
+  "Shifts / Sales": "វេន / ការលក់",
+  "HR Employee": "បុគ្គលិក HR",
+  "HR Only": "HR ប៉ុណ្ណោះ",
+  "Unlinked": "មិនទាន់ភ្ជាប់",
+  "Linked POS User Account (optional)": "ភ្ជាប់គណនីអ្នកប្រើ POS (ស្រេចចិត្ត)",
+  "Payroll Month": "ខែប្រាក់ខែ",
+  "Expense Date": "កាលបរិច្ឆេទចំណាយ",
+  "Post to Expenses": "បញ្ចូលទៅចំណាយ",
+  "Gift Cards": "កាតអំណោយ",
+  "Issue Gift Card": "ចេញកាតអំណោយ",
+  "Show password": "បង្ហាញពាក្យសម្ងាត់",
+  "Hide password": "លាក់ពាក្យសម្ងាត់",
+  "Enrolled Biometric / Passkey Devices": "ឧបករណ៍ជីវមាត្រ / Passkey ដែលបានចុះឈ្មោះ",
+  "Biometric device revoked.": "បានដកសិទ្ធិឧបករណ៍ជីវមាត្រ។",
+  "balances": "សមតុល្យស្តុក",
+  "movements": "ចលនាស្តុក",
+  "transfers": "ការផ្ទេរស្តុក",
+  "employees": "បុគ្គលិក",
+  "departments": "ផ្នែក",
+  "Expiry Alerts": "ការជូនដំណឹងផុតកំណត់",
+  "Receive": "ទទួលស្តុក",
+  "Adjust": "កែសម្រួលស្តុក",
+  "Transfer": "ផ្ទេរស្តុក",
+  "Export Selected": "នាំចេញដែលបានជ្រើស",
+  "Add Employee": "បន្ថែមបុគ្គលិក",
+  "Add Department": "បន្ថែមផ្នែក",
+  "Add Promo": "បន្ថែមប្រូម៉ូសិន",
+  "New PO": "បង្កើត PO ថ្មី",
+  "Add Line": "បន្ថែមជួរ",
+  "Save Changes": "រក្សាទុកការផ្លាស់ប្តូរ",
+  "Cancel PO": "បោះបង់ PO",
+  "Receive All Stock": "ទទួលស្តុកទាំងអស់",
+  "Back to Customers": "ត្រឡប់ទៅអតិថិជន",
+  "Back to Suppliers": "ត្រឡប់ទៅអ្នកផ្គត់ផ្គង់",
+  "Back to Employees": "ត្រឡប់ទៅបុគ្គលិក",
+  "Back to Users": "ត្រឡប់ទៅអ្នកប្រើប្រាស់",
+  "Back to Outlets": "ត្រឡប់ទៅសាខា",
+  "Back to Products": "ត្រឡប់ទៅផលិតផល",
+  "Training Mode": "របៀបហ្វឹកហាត់",
+  "Training ON": "ហ្វឹកហាត់ បើក",
+  "Customize Grid": "កែតម្រូវក្រឡា",
+  "Save Grid": "រក្សាទុកក្រឡា",
+  "Floor Plan & Tables": "ប្លង់តុអាហារ",
+  "Kitchen Display (KDS)": "អេក្រង់ផ្ទះបាយ (KDS)",
+  "Dine-in": "ញ៉ាំនៅហាង",
+  "Takeaway": "ខ្ចប់យកទៅ",
+  "Delivery": "ដឹកជញ្ជូន",
+  "Select Table...": "ជ្រើសរើសតុ...",
+  "Fire KDS": "ផ្ញើទៅផ្ទះបាយ",
+  "Split": "បំបែកវិក្កយបត្រ",
+  "Split Bill by Item": "បំបែកវិក្កយបត្រតាមមុខទំនិញ",
+  "Split & Charge Selected": "បំបែក និងគិតលុយដែលបានជ្រើស",
+  "Service Charge": "ថ្លៃសេវា",
+  "Cash Variance Alert Threshold ($)": "កម្រិតជូនដំណឹងលើស/ខ្វះសាច់ប្រាក់ ($)",
+  "Dine-in Service Charge (%)": "ថ្លៃសេវាញ៉ាំនៅហាង (%)",
+  "Modules & Franchise": "ម៉ូឌុល និងហ្វ្រេនឆាយ",
+  "ERP & E-Commerce": "ERP និងពាណិជ្ជកម្មអេឡិចត្រូនិក",
+  "Supervisor PIN": "កូដ PIN អ្នកគ្រប់គ្រង",
+  "Remote QR": "QR អនុម័តពីចម្ងាយ",
+  "Discount reason (e.g. Damaged box, VIP, Price match)": "មូលហេតុបញ្ចុះតម្លៃ (ឧ. ប្រអប់ខូច, VIP)",
+  "Open KDS": "បើកអេក្រង់ផ្ទះបាយ",
+  "Add Table": "បន្ថែមតុ",
+  "Add Modifier": "បន្ថែមជម្រើសបន្ថែម",
 };
 
 export function translate(lang: AppLanguage, text: string): string {
   if (lang === "en") return text;
-  return KM_TRANSLATIONS[text] ?? text;
+  if (KM_TRANSLATIONS[text]) return KM_TRANSLATIONS[text];
+
+  // Support dynamic count suffixes like "Units / Packaging (3)" or "Gift Cards (5)"
+  const countMatch = text.match(/^(.+?)\s*(\(\d+\))$/);
+  if (countMatch) {
+    const base = countMatch[1].trim();
+    if (KM_TRANSLATIONS[base]) {
+      return `${KM_TRANSLATIONS[base]} ${countMatch[2]}`;
+    }
+  }
+
+  return text;
 }

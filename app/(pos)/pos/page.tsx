@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { FiCreditCard, FiDollarSign, FiKey, FiMonitor, FiPercent, FiSmartphone, FiStar, FiTag, FiUser, FiX } from "react-icons/fi";
+import { FiCreditCard, FiDollarSign, FiGrid, FiKey, FiMonitor, FiPercent, FiPlayCircle, FiScissors, FiSend, FiSmartphone, FiStar, FiTag, FiUser, FiX } from "react-icons/fi";
 import { useAuth } from "@/components/AuthProvider";
 import { usePreferences } from "@/components/PreferencesProvider";
 import {
@@ -22,16 +22,20 @@ import { ShiftModal } from "@/components/pos/ShiftModal";
 import {
   discardHeldCart,
   evaluatePromotions,
+  fireKitchenOrder,
   getActiveShift,
   getCategories,
   getHeldCarts,
   getPosCustomers,
   getProducts,
+  getRestaurantTables,
   getSettings,
+  getTileLayout,
   holdCart,
   lookupBarcode,
   lookupGiftCard,
   resumeHeldCart,
+  saveTileLayout,
   submitSale,
   validatePromoCode,
 } from "@/lib/api";
@@ -50,12 +54,18 @@ import type {
   HeldCart,
   OfflineSalePayload,
   Product,
+  ProductUnit,
   PromoEvaluation,
+  RestaurantTable,
   SystemSettings,
 } from "@/lib/types";
 
 interface CartLine {
+  line_key: string;
   product_id: number;
+  unit_id?: number | null;
+  unit_name?: string | null;
+  unit_multiplier: number;
   name: string;
   sku: string;
   price: number;
@@ -81,9 +91,24 @@ export default function PosTerminalPage() {
 
   const [cart, setCart] = useState<CartLine[]>([]);
   const [discountInput, setDiscountInput] = useState("0");
+  const [discountReason, setDiscountReason] = useState("");
   const [taxInput, setTaxInput] = useState("0");
   const [discountUnlocked, setDiscountUnlocked] = useState(false);
   const [pinModalOpen, setPinModalOpen] = useState(false);
+
+  // Practice / Training Mode (#39) & Drag-and-Drop Tile Layout (#40)
+  const [trainingMode, setTrainingMode] = useState(false);
+  const [tileOrder, setTileOrder] = useState<number[]>([]);
+  const [customizeGrid, setCustomizeGrid] = useState(false);
+  const [draggedProductId, setDraggedProductId] = useState<number | null>(null);
+
+  // Restaurant / F&B Mode (#36)
+  const [orderType, setOrderType] = useState<"dine_in" | "takeaway" | "delivery">("takeaway");
+  const [tables, setTables] = useState<RestaurantTable[]>([]);
+  const [selectedTableId, setSelectedTableId] = useState("");
+  const [firingKds, setFiringKds] = useState(false);
+  const [splitBillOpen, setSplitBillOpen] = useState(false);
+  const [splitSelectedKeys, setSplitSelectedKeys] = useState<string[]>([]);
 
   const [tenderType, setTenderType] = useState<
     "cash" | "khqr" | "aba_payway" | "card" | "gift_card"
@@ -127,15 +152,19 @@ export default function PosTerminalPage() {
 
   const loadShiftAndHeld = useCallback(async () => {
     try {
-      const [shiftRes, heldRes, custRes, setRes] = await Promise.all([
+      const [shiftRes, heldRes, custRes, setRes, layoutRes, tablesRes] = await Promise.all([
         getActiveShift(),
         getHeldCarts(outletId),
         getPosCustomers().catch(() => ({ data: [] as Customer[] })),
         getSettings().catch(() => ({ data: null as SystemSettings | null })),
+        getTileLayout().catch(() => ({ data: { product_ids: [] as number[] } })),
+        getRestaurantTables({ outlet_id: outletId }).catch(() => ({ data: [] as RestaurantTable[] })),
       ]);
       setActiveShift(shiftRes.data);
       setHeldCarts(heldRes.data);
       setCustomers(custRes.data);
+      setTileOrder(layoutRes.data.product_ids ?? []);
+      setTables(tablesRes.data ?? []);
       if (setRes.data) {
         setSettings(setRes.data);
         if (setRes.data.default_currency === "KHR" || setRes.data.default_currency === "USD") {
@@ -209,6 +238,8 @@ export default function PosTerminalPage() {
   const enableKhqr = isSettingEnabled(effectiveSettings.enable_khqr, true);
   const enableAba = isSettingEnabled(effectiveSettings.enable_aba_payway, true);
   const enableSplit = isSettingEnabled(effectiveSettings.enable_split_payment, true);
+  const restaurantEnabled = isSettingEnabled(effectiveSettings.module_restaurant, true);
+  const serviceChargePct = Number(effectiveSettings.service_charge_pct ?? 0) || 0;
   const quickCashAmounts = useMemo(
     () => parseQuickCashAmounts(effectiveSettings.cash_quick_amounts),
     [effectiveSettings.cash_quick_amounts]
@@ -245,31 +276,147 @@ export default function PosTerminalPage() {
   }
 
   const displayedProducts = useMemo(() => {
-    if (!showFavoritesOnly) return products;
-    return products.filter((p) => favoriteIds.includes(p.id));
-  }, [products, showFavoritesOnly, favoriteIds]);
+    const base = showFavoritesOnly
+      ? products.filter((p) => favoriteIds.includes(p.id))
+      : products;
+    if (tileOrder.length === 0) return base;
+    const rank = new Map(tileOrder.map((id, idx) => [id, idx]));
+    return [...base].sort((a, b) => {
+      const ra = rank.has(a.id) ? rank.get(a.id)! : Number.MAX_SAFE_INTEGER;
+      const rb = rank.has(b.id) ? rank.get(b.id)! : Number.MAX_SAFE_INTEGER;
+      return ra - rb;
+    });
+  }, [products, showFavoritesOnly, favoriteIds, tileOrder]);
 
-  function addProductToCart(product: Product) {
-    const unitPrice = Number(product.price ?? product.selling_price ?? 0);
-    const availableStock = Number(product.stock_on_hand ?? 0);
-    const existingQty = cart.find((item) => item.product_id === product.id)?.qty ?? 0;
-    if (!allowNegativeStock && existingQty + 1 > availableStock) {
-      showToast(`Insufficient stock for ${product.name} (available: ${availableStock}).`, "error");
+  function handleTileDrop(targetProductId: number) {
+    if (draggedProductId === null || draggedProductId === targetProductId) return;
+    const currentOrder = displayedProducts.map((p) => p.id);
+    const fromIdx = currentOrder.indexOf(draggedProductId);
+    const toIdx = currentOrder.indexOf(targetProductId);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const next = [...currentOrder];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    setTileOrder(next);
+    setDraggedProductId(null);
+  }
+
+  async function handleToggleCustomizeGrid() {
+    if (customizeGrid) {
+      try {
+        await saveTileLayout(displayedProducts.map((p) => p.id));
+        showToast("Terminal tile layout saved.", "success");
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : "Failed to save tile layout.", "error");
+      }
+      setCustomizeGrid(false);
+    } else {
+      setCustomizeGrid(true);
+    }
+  }
+
+  async function handleFireToKitchen() {
+    if (cart.length === 0) return;
+    setFiringKds(true);
+    try {
+      const res = await fireKitchenOrder({
+        outlet_id: outletId,
+        table_id: orderType === "dine_in" && selectedTableId ? Number(selectedTableId) : null,
+        order_type: orderType,
+        station: "Kitchen",
+        items: cart.map((c) => ({
+          name: c.name,
+          quantity: c.qty,
+          unit_name: c.unit_name ?? null,
+        })),
+      });
+      showToast(res.message || "Fired to Kitchen Display!", "success");
+      void loadShiftAndHeld();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to fire order to KDS.", "error");
+    } finally {
+      setFiringKds(false);
+    }
+  }
+
+  function handleApplySplitBill() {
+    if (splitSelectedKeys.length === 0 || splitSelectedKeys.length >= cart.length) {
+      showToast("Select at least 1 item (and fewer than all items) to split.", "error");
       return;
     }
+    const splitItems = cart.filter((c) => splitSelectedKeys.includes(c.line_key));
+    const remainingItems = cart.filter((c) => !splitSelectedKeys.includes(c.line_key));
+    // Hold remaining items automatically so cashier can check out split items first
+    void holdCart({
+      outlet_id: outletId,
+      customer_name: selectedCustomer?.name ?? "Split Bill Remaining",
+      note: "Split bill remaining items",
+      items: remainingItems.map((c) => ({
+        product_id: c.product_id,
+        unit_id: c.unit_id ?? null,
+        unit_name: c.unit_name ?? null,
+        unit_multiplier: c.unit_multiplier,
+        name: c.name,
+        price: c.price,
+        qty: c.qty,
+      })),
+    }).then(() => loadShiftAndHeld());
+    setCart(splitItems);
+    setSplitSelectedKeys([]);
+    setSplitBillOpen(false);
+    showToast("Remaining items saved to Held Carts. Ready to charge split bill!", "info");
+  }
+
+  function addProductToCart(product: Product, chosenUnit?: ProductUnit | null) {
+    const defaultUnit =
+      chosenUnit !== undefined
+        ? chosenUnit
+        : product.unit_id
+          ? {
+              id: product.unit_id,
+              product_id: product.id,
+              unit_name: product.unit_name ?? "Unit",
+              conversion_factor: Number(product.conversion_factor ?? 1),
+              selling_price: Number(product.price ?? product.selling_price ?? 0),
+            }
+          : product.units?.find((u) => Boolean(u.is_default)) ?? null;
+
+    const unitId = defaultUnit ? defaultUnit.id : null;
+    const unitName = defaultUnit ? defaultUnit.unit_name : null;
+    const multiplier = defaultUnit ? Math.max(1, Number(defaultUnit.conversion_factor) || 1) : 1;
+    const unitPrice = defaultUnit
+      ? Number(defaultUnit.selling_price)
+      : Number(product.price ?? product.selling_price ?? 0);
+    const lineKey = `${product.id}:${unitId ?? "base"}`;
+
+    const availableStock = Number(product.stock_on_hand ?? 0);
+    const currentBaseQtyInCart = cart
+      .filter((item) => item.product_id === product.id)
+      .reduce((sum, item) => sum + item.qty * item.unit_multiplier, 0);
+
+    if (!allowNegativeStock && product.stock_on_hand !== undefined && currentBaseQtyInCart + multiplier > availableStock) {
+      showToast(
+        `Insufficient stock for ${product.name} (available: ${availableStock} base units, needed: ${currentBaseQtyInCart + multiplier}).`,
+        "error"
+      );
+      return;
+    }
+
     setCart((prev) => {
-      const existing = prev.find((item) => item.product_id === product.id);
+      const existing = prev.find((item) => item.line_key === lineKey);
       if (existing) {
         return prev.map((item) =>
-          item.product_id === product.id
-            ? { ...item, qty: item.qty + 1 }
-            : item
+          item.line_key === lineKey ? { ...item, qty: item.qty + 1 } : item
         );
       }
       return [
         ...prev,
         {
+          line_key: lineKey,
           product_id: product.id,
+          unit_id: unitId,
+          unit_name: unitName,
+          unit_multiplier: multiplier,
           name: product.name,
           sku: product.sku,
           price: unitPrice,
@@ -287,7 +434,8 @@ export default function PosTerminalPage() {
       const res = await lookupBarcode(code);
       addProductToCart(res.data);
       setBarcodeInput("");
-      showToast(`Added ${res.data.name}`, "success");
+      const label = res.data.unit_name ? `${res.data.name} (${res.data.unit_name})` : res.data.name;
+      showToast(`Added ${label}`, "success");
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : `Barcode "${code}" not found.`,
@@ -296,16 +444,51 @@ export default function PosTerminalPage() {
     }
   }
 
-  function updateQty(productId: number, delta: number) {
+  function updateQty(lineKey: string, delta: number) {
     setCart((prev) =>
       prev
         .map((item) =>
-          item.product_id === productId
+          item.line_key === lineKey
             ? { ...item, qty: item.qty + delta }
             : item
         )
         .filter((item) => item.qty > 0)
     );
+  }
+
+  function switchCartLineUnit(lineKey: string, nextUnitIdStr: string) {
+    setCart((prev) => {
+      const target = prev.find((i) => i.line_key === lineKey);
+      if (!target) return prev;
+      const prod = products.find((p) => p.id === target.product_id);
+      if (!prod) return prev;
+      const nextUnit = nextUnitIdStr
+        ? prod.units?.find((u) => String(u.id) === nextUnitIdStr) ?? null
+        : null;
+      const nextKey = `${prod.id}:${nextUnit ? nextUnit.id : "base"}`;
+      const nextPrice = nextUnit
+        ? Number(nextUnit.selling_price)
+        : Number(prod.price ?? prod.selling_price ?? 0);
+      const nextMult = nextUnit ? Math.max(1, Number(nextUnit.conversion_factor) || 1) : 1;
+
+      const updated: CartLine = {
+        ...target,
+        line_key: nextKey,
+        unit_id: nextUnit ? nextUnit.id : null,
+        unit_name: nextUnit ? nextUnit.unit_name : null,
+        unit_multiplier: nextMult,
+        price: nextPrice,
+      };
+
+      const withoutOld = prev.filter((i) => i.line_key !== lineKey);
+      const mergeExisting = withoutOld.find((i) => i.line_key === nextKey);
+      if (mergeExisting) {
+        return withoutOld.map((i) =>
+          i.line_key === nextKey ? { ...i, qty: i.qty + target.qty } : i
+        );
+      }
+      return [...withoutOld, updated];
+    });
   }
 
   const subtotal = useMemo(
@@ -320,7 +503,7 @@ export default function PosTerminalPage() {
     }
     let cancelled = false;
     evaluatePromotions({
-      items: cart.map((c) => ({ product_id: c.product_id, quantity: c.qty })),
+      items: cart.map((c) => ({ product_id: c.product_id, unit_id: c.unit_id ?? null, quantity: c.qty })),
       subtotal,
       code: appliedPromoCode,
     })
@@ -353,17 +536,25 @@ export default function PosTerminalPage() {
         : Number(((taxableBase * configuredTaxRate) / 100).toFixed(2))
       : 0;
   const taxTotal = computedTax;
+  const serviceCharge =
+    restaurantEnabled && orderType === "dine_in" && serviceChargePct > 0
+      ? Number(((taxableBase * serviceChargePct) / 100).toFixed(2))
+      : 0;
   const grandTotal =
     taxMode === "inclusive"
-      ? taxableBase
-      : Math.max(0, taxableBase + taxTotal);
+      ? Math.max(0, taxableBase + serviceCharge)
+      : Math.max(0, taxableBase + taxTotal + serviceCharge);
 
   // Live broadcast to Customer-Facing Display (/customer-display)
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") return;
     const channel = new BroadcastChannel("pos_customer_display");
     channel.postMessage({
-      items: cart.map((c) => ({ name: c.name, qty: c.qty, price: c.price })),
+      items: cart.map((c) => ({
+        name: c.unit_name ? `${c.name} (${c.unit_name})` : c.name,
+        qty: c.qty,
+        price: c.price,
+      })),
       subtotal,
       discount: discountTotal + effectivePromoDiscount,
       tax: taxTotal,
@@ -381,6 +572,9 @@ export default function PosTerminalPage() {
         outlet_id: outletId,
         items: cart.map((c) => ({
           product_id: c.product_id,
+          unit_id: c.unit_id ?? null,
+          unit_name: c.unit_name ?? null,
+          unit_multiplier: c.unit_multiplier ?? 1,
           name: c.name,
           price: c.price,
           qty: c.qty,
@@ -388,6 +582,7 @@ export default function PosTerminalPage() {
       });
       setCart([]);
       setDiscountInput("0");
+      setDiscountReason("");
       setTaxInput("0");
       showToast(res.message, "info");
       loadShiftAndHeld();
@@ -404,7 +599,11 @@ export default function PosTerminalPage() {
       const res = await resumeHeldCart(id, outletId);
       setCart(
         res.data.items.map((i) => ({
+          line_key: `${i.product_id}:${i.unit_id ?? "base"}`,
           product_id: i.product_id,
+          unit_id: i.unit_id ?? null,
+          unit_name: i.unit_name ?? null,
+          unit_multiplier: Number(i.unit_multiplier ?? 1),
           name: i.name,
           sku: "",
           price: Number(i.price),
@@ -497,13 +696,19 @@ export default function PosTerminalPage() {
         idempotency_key: idempotencyKey,
         items: cart.map((c) => ({
           product_id: c.product_id,
+          unit_id: c.unit_id ?? null,
           quantity: c.qty,
         })),
         tender_type: tenderType,
         payments: splitPayments,
         currency,
         discount_total: discountTotal + effectivePromoDiscount,
+        discount_reason: discountTotal > 0 ? discountReason.trim() || undefined : undefined,
         tax_total: taxTotal,
+        service_charge: serviceCharge > 0 ? serviceCharge : undefined,
+        order_type: restaurantEnabled ? orderType : "takeaway",
+        table_id: restaurantEnabled && orderType === "dine_in" && selectedTableId ? Number(selectedTableId) : null,
+        training_mode: trainingMode || undefined,
         customer_id: selectedCustomerId ? Number(selectedCustomerId) : undefined,
         redeem_points: ptsToRedeem > 0 ? ptsToRedeem : undefined,
         gift_card_code: tenderType === "gift_card" ? giftCardCode.trim() : undefined,
@@ -536,6 +741,7 @@ export default function PosTerminalPage() {
       setActiveTool(null);
       setCart([]);
       setDiscountInput("0");
+      setDiscountReason("");
       setTaxInput("0");
       setDiscountUnlocked(false);
       setPromoCode("");
@@ -680,6 +886,32 @@ export default function PosTerminalPage() {
               <span>Customer Display</span>
             </button>
 
+            <button
+              type="button"
+              onClick={() => setTrainingMode((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+                trainingMode
+                  ? "bg-amber-500 text-white shadow-xs hover:bg-amber-400"
+                  : "border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              }`}
+            >
+              <FiPlayCircle className="h-3.5 w-3.5" />
+              <span>{trainingMode ? t("Training ON") : t("Training Mode")}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleToggleCustomizeGrid}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium transition ${
+                customizeGrid
+                  ? "bg-emerald-600 text-white hover:bg-emerald-500"
+                  : "border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              }`}
+            >
+              <FiGrid className="h-3.5 w-3.5" />
+              <span>{customizeGrid ? t("Save Grid") : t("Customize Grid")}</span>
+            </button>
+
             <OfflineSyncBar onSynced={() => { void loadCatalog(); void loadShiftAndHeld(); }} />
           </div>
 
@@ -699,6 +931,27 @@ export default function PosTerminalPage() {
             </button>
           </form>
         </div>
+
+        {trainingMode && (
+          <div className="flex items-center justify-between rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
+            <span>
+              PRACTICE / TRAINING MODE ACTIVE — Sales generate simulated TRAIN- receipts without deducting inventory or recording revenue.
+            </span>
+            <button
+              type="button"
+              onClick={() => setTrainingMode(false)}
+              className="ml-3 rounded-lg bg-amber-600 px-2 py-0.5 text-[11px] text-white hover:bg-amber-500"
+            >
+              Exit
+            </button>
+          </div>
+        )}
+
+        {customizeGrid && (
+          <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-medium text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+            Drag and drop product tiles below to reorder your terminal grid, then click <strong>Save Grid</strong>.
+          </div>
+        )}
 
         {/* Search & Categories */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -773,14 +1026,28 @@ export default function PosTerminalPage() {
                     key={product.id}
                     role="button"
                     tabIndex={0}
-                    onClick={() => addProductToCart(product)}
+                    draggable={customizeGrid}
+                    onDragStart={() => setDraggedProductId(product.id)}
+                    onDragOver={(e) => {
+                      if (customizeGrid) e.preventDefault();
+                    }}
+                    onDrop={() => {
+                      if (customizeGrid) handleTileDrop(product.id);
+                    }}
+                    onClick={() => {
+                      if (!customizeGrid) addProductToCart(product);
+                    }}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
+                      if (!customizeGrid && (e.key === "Enter" || e.key === " ")) {
                         e.preventDefault();
                         addProductToCart(product);
                       }
                     }}
-                    className="group relative flex cursor-pointer flex-col justify-between rounded-2xl border border-zinc-200/80 bg-white p-4 text-left shadow-xs ring-1 ring-zinc-950/[0.03] transition hover:-translate-y-0.5 hover:border-emerald-500/60 hover:shadow-md active:scale-[0.99] dark:border-zinc-800/80 dark:bg-zinc-900 dark:ring-white/[0.04] dark:hover:border-emerald-500/60"
+                    className={`group relative flex flex-col justify-between rounded-2xl border bg-white p-4 text-left shadow-xs ring-1 ring-zinc-950/[0.03] transition dark:bg-zinc-900 dark:ring-white/[0.04] ${
+                      customizeGrid
+                        ? "cursor-grab border-dashed border-emerald-400 active:cursor-grabbing dark:border-emerald-600"
+                        : "cursor-pointer border-zinc-200/80 hover:-translate-y-0.5 hover:border-emerald-500/60 hover:shadow-md active:scale-[0.99] dark:border-zinc-800/80 dark:hover:border-emerald-500/60"
+                    }`}
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2">
@@ -826,6 +1093,23 @@ export default function PosTerminalPage() {
                         {stock} left
                       </span>
                     </div>
+                    {product.units && product.units.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1 border-t border-zinc-100 pt-2 dark:border-zinc-800/80">
+                        {product.units.map((u) => (
+                          <button
+                            key={u.id}
+                            type="button"
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              addProductToCart(product, u);
+                            }}
+                            className="rounded-md border border-emerald-200 bg-emerald-50/80 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300"
+                          >
+                            {u.unit_name} ${Number(u.selling_price).toFixed(2)}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -843,7 +1127,35 @@ export default function PosTerminalPage() {
               {t("Current Order")} ({cart.reduce((s, c) => s + c.qty, 0)})
             </h2>
             {cart.length > 0 && (
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-1.5">
+                {restaurantEnabled && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={firingKds}
+                      onClick={handleFireToKitchen}
+                      title="Fire order to Kitchen Display (KDS)"
+                      className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+                    >
+                      <FiSend className="h-3 w-3" />
+                      <span>{firingKds ? "..." : t("Fire KDS")}</span>
+                    </button>
+                    {cart.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSplitSelectedKeys([]);
+                          setSplitBillOpen(true);
+                        }}
+                        title="Split bill by item"
+                        className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 px-2 py-1 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                      >
+                        <FiScissors className="h-3 w-3" />
+                        <span>{t("Split")}</span>
+                      </button>
+                    )}
+                  </>
+                )}
                 <button
                   type="button"
                   onClick={handleHoldCart}
@@ -861,6 +1173,40 @@ export default function PosTerminalPage() {
               </div>
             )}
           </div>
+
+          {/* Restaurant Order Type & Table Selector (#36) */}
+          {restaurantEnabled && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(["dine_in", "takeaway", "delivery"] as const).map((ot) => (
+                <button
+                  key={ot}
+                  type="button"
+                  onClick={() => setOrderType(ot)}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                    orderType === ot
+                      ? "bg-emerald-600 text-white"
+                      : "border border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-300"
+                  }`}
+                >
+                  {ot === "dine_in" ? t("Dine-in") : ot === "takeaway" ? t("Takeaway") : t("Delivery")}
+                </button>
+              ))}
+              {orderType === "dine_in" && (
+                <select
+                  value={selectedTableId}
+                  onChange={(e) => setSelectedTableId(e.target.value)}
+                  className="ml-auto rounded-lg border border-zinc-300 bg-white px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-950"
+                >
+                  <option value="">{t("Select Table...")}</option>
+                  {tables.map((tb) => (
+                    <option key={tb.id} value={tb.id}>
+                      {tb.name} ({tb.zone} · {tb.status})
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
 
           {/* Compact Customer Bar */}
           <button
@@ -922,41 +1268,83 @@ export default function PosTerminalPage() {
               </p>
             ) : (
               <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
-                {cart.map((item) => (
-                  <li
-                    key={item.product_id}
-                    className="flex items-center justify-between gap-2 py-3"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">{item.name}</p>
-                      <p className="font-mono text-xs text-zinc-500">
-                        ${item.price.toFixed(2)} each
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => updateQty(item.product_id, -1)}
-                        className="h-7 w-7 rounded-lg border border-zinc-300 text-sm font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                      >
-                        -
-                      </button>
-                      <span className="w-7 text-center font-mono text-sm">
-                        {item.qty}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => updateQty(item.product_id, 1)}
-                        className="h-7 w-7 rounded-lg border border-zinc-300 text-sm font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                      >
-                        +
-                      </button>
-                    </div>
-                    <span className="w-16 text-right font-mono text-sm font-semibold">
-                      ${(item.price * item.qty).toFixed(2)}
-                    </span>
-                  </li>
-                ))}
+                {cart.map((item) => {
+                  const prod = products.find((p) => p.id === item.product_id);
+                  const prodUnits = prod?.units ?? [];
+                  return (
+                    <li
+                      key={item.line_key}
+                      className="flex flex-col gap-1.5 py-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium">
+                            {item.name}
+                            {item.unit_name && (
+                              <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                                {item.unit_name} ×{item.unit_multiplier}
+                              </span>
+                            )}
+                          </p>
+                          <p className="font-mono text-xs text-zinc-500">
+                            ${item.price.toFixed(2)} / {item.unit_name ?? "unit"}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => updateQty(item.line_key, -1)}
+                            className="h-7 w-7 rounded-lg border border-zinc-300 text-sm font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                          >
+                            -
+                          </button>
+                          <span className="w-7 text-center font-mono text-sm">
+                            {item.qty}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => updateQty(item.line_key, 1)}
+                            className="h-7 w-7 rounded-lg border border-zinc-300 text-sm font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                          >
+                            +
+                          </button>
+                        </div>
+                        <span className="w-16 text-right font-mono text-sm font-semibold">
+                          ${(item.price * item.qty).toFixed(2)}
+                        </span>
+                      </div>
+                      {prodUnits.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          <button
+                            type="button"
+                            onClick={() => switchCartLineUnit(item.line_key, "")}
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-medium transition ${
+                              !item.unit_id
+                                ? "bg-emerald-600 text-white"
+                                : "border border-zinc-200 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300"
+                            }`}
+                          >
+                            Base (${Number(prod?.price ?? 0).toFixed(2)})
+                          </button>
+                          {prodUnits.map((u) => (
+                            <button
+                              key={u.id}
+                              type="button"
+                              onClick={() => switchCartLineUnit(item.line_key, String(u.id))}
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-medium transition ${
+                                item.unit_id === u.id
+                                  ? "bg-emerald-600 text-white"
+                                  : "border border-zinc-200 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300"
+                              }`}
+                            >
+                              {u.unit_name} ×{u.conversion_factor} (${Number(u.selling_price).toFixed(2)})
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>
@@ -1032,6 +1420,14 @@ export default function PosTerminalPage() {
                 value={discountInput}
                 onChange={(e) => setDiscountInput(e.target.value)}
                 className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-1.5 font-mono text-sm disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900"
+              />
+              <input
+                type="text"
+                disabled={!discountUnlocked}
+                placeholder={t("Discount reason (e.g. Damaged box, VIP, Price match)")}
+                value={discountReason}
+                onChange={(e) => setDiscountReason(e.target.value)}
+                className="mt-2 w-full rounded-xl border border-zinc-300 bg-white px-3 py-1.5 text-xs disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900"
               />
             </div>
           )}
@@ -1125,6 +1521,12 @@ export default function PosTerminalPage() {
                 <span className="font-mono">${taxTotal.toFixed(2)}</span>
               </div>
             )}
+            {serviceCharge > 0 && (
+              <div className="flex justify-between text-zinc-500">
+                <span>{t("Service Charge")} ({serviceChargePct}%)</span>
+                <span className="font-mono">${serviceCharge.toFixed(2)}</span>
+              </div>
+            )}
             <div className="flex justify-between pt-1 text-lg font-bold">
               <span>{t("Grand Total")}</span>
               <span className="font-mono">
@@ -1150,6 +1552,63 @@ export default function PosTerminalPage() {
           </button>
         </div>
       </aside>
+
+      {/* Split Bill by Item Modal (#36) */}
+      <Modal
+        open={splitBillOpen}
+        onClose={() => setSplitBillOpen(false)}
+        title={t("Split Bill by Item")}
+        subtitle="Select items to charge now; remaining items will be placed in Held Carts."
+        maxWidthClass="max-w-md"
+      >
+        <div className="flex flex-col gap-3">
+          <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+            {cart.map((item) => {
+              const checked = splitSelectedKeys.includes(item.line_key);
+              return (
+                <li key={item.line_key} className="flex items-center justify-between py-2 text-sm">
+                  <label className="flex cursor-pointer items-center gap-2.5">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) => {
+                        setSplitSelectedKeys((prev) =>
+                          e.target.checked
+                            ? [...prev, item.line_key]
+                            : prev.filter((k) => k !== item.line_key)
+                        );
+                      }}
+                      className="h-4 w-4 rounded accent-emerald-600"
+                    />
+                    <span>
+                      {item.name} ×{item.qty}
+                    </span>
+                  </label>
+                  <span className="font-mono font-semibold">
+                    ${(item.price * item.qty).toFixed(2)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setSplitBillOpen(false)}
+              className="rounded-xl border border-zinc-300 px-3.5 py-2 text-xs font-medium dark:border-zinc-700"
+            >
+              {t("Cancel")}
+            </button>
+            <button
+              type="button"
+              onClick={handleApplySplitBill}
+              className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
+            >
+              {t("Split & Charge Selected")}
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       {/* Stage 2: Dedicated Payment / Checkout Modal */}
       <Modal

@@ -1,7 +1,9 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { FiDownload, FiEdit2, FiPlus, FiTrash2 } from "react-icons/fi";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { FiDownload, FiEdit2, FiEye, FiPlus, FiTrash2 } from "react-icons/fi";
 import { useToast } from "@/components/ToastProvider";
 import {
   Button,
@@ -24,6 +26,7 @@ import { exportToExcel } from "@/lib/spreadsheet";
 import type { Customer } from "@/lib/types";
 
 export default function AdminCustomersPage() {
+  const pathname = usePathname();
   const { showToast } = useToast();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [search, setSearch] = useState("");
@@ -38,6 +41,7 @@ export default function AdminCustomersPage() {
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [loyaltyPoints, setLoyaltyPoints] = useState("0");
+  const [marketingConsent, setMarketingConsent] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const loadData = useCallback(async () => {
@@ -67,6 +71,7 @@ export default function AdminCustomersPage() {
     setPhone("");
     setAddress("");
     setLoyaltyPoints("0");
+    setMarketingConsent(false);
     setModalOpen(true);
   }
 
@@ -77,6 +82,7 @@ export default function AdminCustomersPage() {
     setPhone(c.phone ?? "");
     setAddress(c.address ?? "");
     setLoyaltyPoints(String(c.loyalty_points ?? 0));
+    setMarketingConsent(Boolean(c.marketing_consent));
     setModalOpen(true);
   }
 
@@ -91,6 +97,7 @@ export default function AdminCustomersPage() {
           phone: phone || undefined,
           address: address || undefined,
           loyalty_points: Number(loyaltyPoints) || 0,
+          marketing_consent: marketingConsent,
         });
         showToast("Customer updated.", "success");
       } else {
@@ -99,6 +106,7 @@ export default function AdminCustomersPage() {
           email: email || undefined,
           phone: phone || undefined,
           address: address || undefined,
+          marketing_consent: marketingConsent,
         });
         showToast("Customer created.", "success");
       }
@@ -145,15 +153,24 @@ export default function AdminCustomersPage() {
       sticky: "left",
       stickyWidth: 190,
       sortValue: (c) => c.name,
-      render: (c) => <span className="font-semibold text-zinc-900 dark:text-zinc-100">{c.name}</span>,
+      render: (c) => (
+        <Link href={`${pathname}/${c.id}`} className="font-semibold text-zinc-900 hover:text-emerald-600 hover:underline dark:text-zinc-100 dark:hover:text-emerald-400">
+          {c.name}
+        </Link>
+      ),
     },
     {
       key: "actions",
       header: "Actions",
       sticky: "left",
-      stickyWidth: 110,
+      stickyWidth: 140,
       render: (c) => (
         <div className="inline-flex gap-1.5">
+          <Link href={`${pathname}/${c.id}`} aria-label={`View ${c.name}`} title="View Details">
+            <Button variant="secondary" size="sm">
+              <FiEye className="h-3.5 w-3.5" />
+            </Button>
+          </Link>
           <Button
             variant="secondary"
             size="sm"
@@ -204,6 +221,21 @@ export default function AdminCustomersPage() {
       sortValue: (c) => Number(c.total_spent),
       render: (c) => (
         <span className="font-mono font-semibold">${Number(c.total_spent).toFixed(2)}</span>
+      ),
+    },
+    {
+      key: "consent",
+      header: "Marketing Opt-In",
+      render: (c) => (
+        <span
+          className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${
+            c.marketing_consent
+              ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+              : "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
+          }`}
+        >
+          {c.marketing_consent ? "Opted In" : "No"}
+        </span>
       ),
     },
   ];
@@ -380,6 +412,20 @@ export default function AdminCustomersPage() {
               onChange={(e) => setLoyaltyPoints(e.target.value)}
             />
           )}
+          <label className="flex items-center gap-2.5 rounded-xl border border-zinc-200 px-3 py-2.5 text-sm dark:border-zinc-800">
+            <input
+              type="checkbox"
+              checked={marketingConsent}
+              onChange={(e) => setMarketingConsent(e.target.checked)}
+              className="h-4 w-4 rounded accent-emerald-600"
+            />
+            <div>
+              <span className="font-medium">Marketing & Loyalty Opt-In Consent</span>
+              <p className="text-xs text-zinc-500">
+                Customer agrees to receive promotional SMS/email offers and loyalty updates.
+              </p>
+            </div>
+          </label>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setModalOpen(false)}>
               Cancel

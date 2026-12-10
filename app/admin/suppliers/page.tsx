@@ -1,7 +1,9 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { FiDownload, FiEdit2, FiPlus, FiTrash2 } from "react-icons/fi";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { FiDownload, FiEdit2, FiEye, FiPlus, FiTrash2 } from "react-icons/fi";
 import { useToast } from "@/components/ToastProvider";
 import { Button, DataTable, ImportExportBar, Input, Modal, PageHeader, TableToolbar, type Column } from "@/components/ui";
 import { createSupplier, deleteSupplier, getSuppliers, updateSupplier } from "@/lib/api";
@@ -9,6 +11,7 @@ import { exportToExcel } from "@/lib/spreadsheet";
 import type { Supplier } from "@/lib/types";
 
 export default function AdminSuppliersPage() {
+  const pathname = usePathname();
   const { showToast } = useToast();
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [search, setSearch] = useState("");
@@ -101,14 +104,19 @@ export default function AdminSuppliersPage() {
 
   const columns: Column<Supplier>[] = [
     { key: "code", header: "Code", sticky: "left", stickyWidth: 110, sortValue: (s) => s.code, render: (s) => <span className="font-mono text-xs text-zinc-500">{s.code}</span> },
-    { key: "name", header: "Company", sticky: "left", stickyWidth: 200, sortValue: (s) => s.name, render: (s) => <span className="font-semibold text-zinc-900 dark:text-zinc-100">{s.name}</span> },
+    { key: "name", header: "Company", sticky: "left", stickyWidth: 200, sortValue: (s) => s.name, render: (s) => <Link href={`${pathname}/${s.id}`} className="font-semibold text-zinc-900 hover:text-emerald-600 hover:underline dark:text-zinc-100 dark:hover:text-emerald-400">{s.name}</Link> },
     {
       key: "actions",
       header: "Actions",
       sticky: "left",
-      stickyWidth: 110,
+      stickyWidth: 140,
       render: (s) => (
         <div className="inline-flex gap-1.5">
+          <Link href={`${pathname}/${s.id}`} aria-label={`View ${s.name}`} title="View Details">
+            <Button variant="secondary" size="sm">
+              <FiEye className="h-3.5 w-3.5" />
+            </Button>
+          </Link>
           <Button variant="secondary" size="sm" onClick={() => openEdit(s)} aria-label={`Edit ${s.name}`} title="Edit">
             <FiEdit2 className="h-3.5 w-3.5" />
           </Button>

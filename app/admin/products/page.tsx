@@ -1,6 +1,8 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { FiDownload, FiEdit2, FiEye, FiPlus, FiPrinter, FiTrash2 } from "react-icons/fi";
 import { useToast } from "@/components/ToastProvider";
 import {
@@ -29,6 +31,7 @@ import { exportToExcel } from "@/lib/spreadsheet";
 import type { Category, Product } from "@/lib/types";
 
 export default function AdminProductsPage() {
+  const pathname = usePathname();
   const { showToast } = useToast();
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -201,7 +204,7 @@ export default function AdminProductsPage() {
 
   const columns: Column<Product>[] = [
     { key: "id", header: "ID", sticky: "left", stickyWidth: 72, sortValue: (p) => p.id, render: (p) => <span className="font-mono text-xs text-zinc-500">#{p.id}</span> },
-    { key: "name", header: "Product", sticky: "left", stickyWidth: 200, sortValue: (p) => p.name, render: (p) => <span className="font-semibold text-zinc-900 dark:text-zinc-100">{p.name}</span> },
+    { key: "name", header: "Product", sticky: "left", stickyWidth: 200, sortValue: (p) => p.name, render: (p) => <Link href={`${pathname}/${p.id}`} className="font-semibold text-zinc-900 hover:text-emerald-600 hover:underline dark:text-zinc-100 dark:hover:text-emerald-400">{p.name}</Link> },
     {
       key: "actions",
       header: "Actions",
@@ -209,9 +212,11 @@ export default function AdminProductsPage() {
       stickyWidth: 140,
       render: (p) => (
         <div className="inline-flex gap-1.5">
-          <Button variant="secondary" size="sm" onClick={() => handleViewDetail(p.id)} aria-label={`View ${p.name}`} title="View Details">
-            <FiEye className="h-3.5 w-3.5" />
-          </Button>
+          <Link href={`${pathname}/${p.id}`} aria-label={`View ${p.name}`} title="View Details">
+            <Button variant="secondary" size="sm">
+              <FiEye className="h-3.5 w-3.5" />
+            </Button>
+          </Link>
           <Button variant="secondary" size="sm" onClick={() => openEdit(p)} aria-label={`Edit ${p.name}`} title="Edit">
             <FiEdit2 className="h-3.5 w-3.5" />
           </Button>
