@@ -1,23 +1,22 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { FiDownload, FiEdit2, FiEye, FiPlus, FiTrash2 } from "react-icons/fi";
+import { SupplierDetailView } from "@/components/details/SupplierDetailView";
 import { useToast } from "@/components/ToastProvider";
-import { Button, DataTable, ImportExportBar, Input, Modal, PageHeader, TableToolbar, type Column } from "@/components/ui";
+import { Button, DataTable, DetailDrawer, ImportExportBar, Input, Modal, PageHeader, TableToolbar, type Column } from "@/components/ui";
 import { createSupplier, deleteSupplier, getSuppliers, updateSupplier } from "@/lib/api";
 import { exportToExcel } from "@/lib/spreadsheet";
 import type { Supplier } from "@/lib/types";
 
 export default function AdminSuppliersPage() {
-  const pathname = usePathname();
   const { showToast } = useToast();
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [loading, setLoading] = useState(true);
+  const [detailId, setDetailId] = useState<number | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Supplier | null>(null);
   const [name, setName] = useState("");
@@ -104,7 +103,7 @@ export default function AdminSuppliersPage() {
 
   const columns: Column<Supplier>[] = [
     { key: "code", header: "Code", sticky: "left", stickyWidth: 110, sortValue: (s) => s.code, render: (s) => <span className="font-mono text-xs text-zinc-500">{s.code}</span> },
-    { key: "name", header: "Company", sticky: "left", stickyWidth: 200, sortValue: (s) => s.name, render: (s) => <Link href={`${pathname}/${s.id}`} className="font-semibold text-zinc-900 hover:text-emerald-600 hover:underline dark:text-zinc-100 dark:hover:text-emerald-400">{s.name}</Link> },
+    { key: "name", header: "Company", sticky: "left", stickyWidth: 200, sortValue: (s) => s.name, render: (s) => <button type="button" onClick={() => setDetailId(s.id)} className="text-left font-semibold text-zinc-900 hover:text-emerald-600 hover:underline dark:text-zinc-100 dark:hover:text-emerald-400">{s.name}</button> },
     {
       key: "actions",
       header: "Actions",
@@ -112,11 +111,9 @@ export default function AdminSuppliersPage() {
       stickyWidth: 140,
       render: (s) => (
         <div className="inline-flex gap-1.5">
-          <Link href={`${pathname}/${s.id}`} aria-label={`View ${s.name}`} title="View Details">
-            <Button variant="secondary" size="sm">
-              <FiEye className="h-3.5 w-3.5" />
-            </Button>
-          </Link>
+          <Button variant="secondary" size="sm" onClick={() => setDetailId(s.id)} aria-label={`View ${s.name}`} title="View Details">
+            <FiEye className="h-3.5 w-3.5" />
+          </Button>
           <Button variant="secondary" size="sm" onClick={() => openEdit(s)} aria-label={`Edit ${s.name}`} title="Edit">
             <FiEdit2 className="h-3.5 w-3.5" />
           </Button>
@@ -255,6 +252,15 @@ export default function AdminSuppliersPage() {
           </div>
         </form>
       </Modal>
+
+      <DetailDrawer
+        open={detailId !== null}
+        onClose={() => setDetailId(null)}
+        title="Supplier Details"
+        maxWidthClass="max-w-2xl"
+      >
+        {detailId !== null && <SupplierDetailView entityId={detailId} embedded />}
+      </DetailDrawer>
     </div>
   );
 }

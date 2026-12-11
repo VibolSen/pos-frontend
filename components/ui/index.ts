@@ -1,6 +1,7 @@
 export { Button } from "./Button";
 export { Card } from "./Card";
 export { DataTable, type Column } from "./DataTable";
+export { DetailDrawer, type DetailDrawerProps } from "./DetailDrawer";
 export { ImportExportBar } from "./ImportExportBar";
 export { Input, Select, Textarea } from "./Input";
 export { MultiSelect, type MultiSelectOption } from "./MultiSelect";

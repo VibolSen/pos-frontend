@@ -1,13 +1,13 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { FiDownload, FiEdit2, FiEye, FiPlus, FiPrinter, FiTrash2 } from "react-icons/fi";
+import { ProductDetailView } from "@/components/details/ProductDetailView";
 import { useToast } from "@/components/ToastProvider";
 import {
   Button,
   DataTable,
+  DetailDrawer,
   ImportExportBar,
   Input,
   Modal,
@@ -22,7 +22,6 @@ import {
   createProduct,
   deleteProduct,
   getCategories,
-  getProduct,
   getProducts,
   updateProduct,
 } from "@/lib/api";
@@ -31,9 +30,9 @@ import { exportToExcel } from "@/lib/spreadsheet";
 import type { Category, Product } from "@/lib/types";
 
 export default function AdminProductsPage() {
-  const pathname = usePathname();
   const { showToast } = useToast();
   const [products, setProducts] = useState<Product[]>([]);
+  const [detailId, setDetailId] = useState<number | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [search, setSearch] = useState("");
   const [categoryFilters, setCategoryFilters] = useState<string[]>([]);
@@ -44,7 +43,6 @@ export default function AdminProductsPage() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
-  const [detailProduct, setDetailProduct] = useState<Product | null>(null);
 
   const [name, setName] = useState("");
   const [sku, setSku] = useState("");
@@ -102,18 +100,6 @@ export default function AdminProductsPage() {
     setCategoryId(product.category_id ? String(product.category_id) : "");
     setDescription(product.description ?? "");
     setModalOpen(true);
-  }
-
-  async function handleViewDetail(id: number) {
-    try {
-      const res = await getProduct(id);
-      setDetailProduct(res.data);
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Failed to load product detail.",
-        "error"
-      );
-    }
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -204,7 +190,7 @@ export default function AdminProductsPage() {
 
   const columns: Column<Product>[] = [
     { key: "id", header: "ID", sticky: "left", stickyWidth: 72, sortValue: (p) => p.id, render: (p) => <span className="font-mono text-xs text-zinc-500">#{p.id}</span> },
-    { key: "name", header: "Product", sticky: "left", stickyWidth: 200, sortValue: (p) => p.name, render: (p) => <Link href={`${pathname}/${p.id}`} className="font-semibold text-zinc-900 hover:text-emerald-600 hover:underline dark:text-zinc-100 dark:hover:text-emerald-400">{p.name}</Link> },
+    { key: "name", header: "Product", sticky: "left", stickyWidth: 200, sortValue: (p) => p.name, render: (p) => <button type="button" onClick={() => setDetailId(p.id)} className="text-left font-semibold text-zinc-900 hover:text-emerald-600 hover:underline dark:text-zinc-100 dark:hover:text-emerald-400">{p.name}</button> },
     {
       key: "actions",
       header: "Actions",
@@ -212,11 +198,9 @@ export default function AdminProductsPage() {
       stickyWidth: 140,
       render: (p) => (
         <div className="inline-flex gap-1.5">
-          <Link href={`${pathname}/${p.id}`} aria-label={`View ${p.name}`} title="View Details">
-            <Button variant="secondary" size="sm">
-              <FiEye className="h-3.5 w-3.5" />
-            </Button>
-          </Link>
+          <Button variant="secondary" size="sm" onClick={() => setDetailId(p.id)} aria-label={`View ${p.name}`} title="View Details">
+            <FiEye className="h-3.5 w-3.5" />
+          </Button>
           <Button variant="secondary" size="sm" onClick={() => openEdit(p)} aria-label={`Edit ${p.name}`} title="Edit">
             <FiEdit2 className="h-3.5 w-3.5" />
           </Button>
@@ -427,36 +411,14 @@ export default function AdminProductsPage() {
         </form>
       </Modal>
 
-      <Modal open={Boolean(detailProduct)} onClose={() => setDetailProduct(null)} title={detailProduct?.name ?? "Product Detail"}>
-        {detailProduct && (
-          <div className="space-y-2 text-sm">
-            <p><span className="text-zinc-500">SKU:</span> <code className="font-mono">{detailProduct.sku}</code></p>
-            <p><span className="text-zinc-500">Category:</span> {detailProduct.category_name ?? "Uncategorized"}</p>
-            <p><span className="text-zinc-500">Selling Price:</span> ${Number(detailProduct.selling_price ?? 0).toFixed(2)}</p>
-            <p><span className="text-zinc-500">Cost Price:</span> ${Number(detailProduct.cost_price ?? 0).toFixed(2)}</p>
-            <p><span className="text-zinc-500">Description:</span> {detailProduct.description ?? "—"}</p>
-            <div className="flex justify-end pt-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() =>
-                  printBarcodeLabels([
-                    {
-                      name: detailProduct.name,
-                      sku: detailProduct.sku,
-                      barcode: detailProduct.barcode,
-                      price: Number(detailProduct.selling_price ?? detailProduct.price ?? 0),
-                    },
-                  ])
-                }
-              >
-                <FiPrinter className="h-3.5 w-3.5" />
-                <span>Print Barcode Label</span>
-              </Button>
-            </div>
-          </div>
-        )}
-      </Modal>
+      <DetailDrawer
+        open={detailId !== null}
+        onClose={() => setDetailId(null)}
+        title="Product Details"
+        maxWidthClass="max-w-2xl"
+      >
+        {detailId !== null && <ProductDetailView entityId={detailId} embedded />}
+      </DetailDrawer>
     </div>
   );
 }

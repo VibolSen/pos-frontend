@@ -1,14 +1,14 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { FiDownload, FiEdit2, FiEye, FiKey, FiPlus, FiSave, FiShield, FiTrash2, FiUserX } from "react-icons/fi";
 import { useAuth } from "@/components/AuthProvider";
 import { usePreferences } from "@/components/PreferencesProvider";
 import { formatAppDateTime, useSettings } from "@/components/SettingsProvider";
+import { UserDetailView } from "@/components/details/UserDetailView";
 import { useToast } from "@/components/ToastProvider";
-import { Button, DataTable, Input, Modal, MultiSelect, PageHeader, Select, StatusBadge, TableToolbar, type Column } from "@/components/ui";
+import { Button, DataTable, DetailDrawer, Input, Modal, MultiSelect, PageHeader, Select, StatusBadge, TableToolbar, type Column } from "@/components/ui";
 import { createRole, createUser, deleteRole, deleteUser, getOutlets, getRolePermissions, getUsers, resetUserPassword, updateRolePermissions, updateUser } from "@/lib/api";
 import { exportToExcel } from "@/lib/spreadsheet";
 import type { Outlet, RoleMatrix, User } from "@/lib/types";
@@ -23,6 +23,7 @@ export default function AdminUsersPage() {
   const { settings } = useSettings();
   const { showToast } = useToast();
   const [users, setUsers] = useState<User[]>([]);
+  const [detailId, setDetailId] = useState<number | null>(null);
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [roleMatrix, setRoleMatrix] = useState<RoleMatrix | null>(null);
   const [availableCapabilities, setAvailableCapabilities] = useState<string[]>([]);
@@ -188,9 +189,13 @@ export default function AdminUsersPage() {
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
             {(u.name || "U").slice(0, 1).toUpperCase()}
           </span>
-          <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+          <button
+            type="button"
+            onClick={() => setDetailId(u.id)}
+            className="text-left font-semibold text-zinc-900 hover:text-emerald-600 hover:underline dark:text-zinc-100 dark:hover:text-emerald-400"
+          >
             {u.name}
-          </span>
+          </button>
         </div>
       ),
     },
@@ -201,9 +206,7 @@ export default function AdminUsersPage() {
       stickyWidth: 175,
       render: (u) => (
         <div className="inline-flex gap-1.5">
-          <Link href={`${pathname}/${u.id}`} aria-label={`View ${u.name}`} title="View Details">
-            <Button variant="secondary" size="sm"><FiEye className="h-3.5 w-3.5" /></Button>
-          </Link>
+          <Button variant="secondary" size="sm" onClick={() => setDetailId(u.id)} aria-label={`View ${u.name}`} title="View Details"><FiEye className="h-3.5 w-3.5" /></Button>
           <Button variant="secondary" size="sm" onClick={() => openEdit(u)} aria-label={`Edit ${u.name}`} title="Edit"><FiEdit2 className="h-3.5 w-3.5" /></Button>
           <Button variant="secondary" size="sm" onClick={() => { setResetTarget(u); setNewPassword(""); }} aria-label={`Reset password for ${u.name}`} title="Reset Password"><FiKey className="h-3.5 w-3.5" /></Button>
           <Button
@@ -700,6 +703,15 @@ export default function AdminUsersPage() {
           })}
         </div>
       </Modal>
+
+      <DetailDrawer
+        open={detailId !== null}
+        onClose={() => setDetailId(null)}
+        title="User Details"
+        maxWidthClass="max-w-2xl"
+      >
+        {detailId !== null && <UserDetailView entityId={detailId} embedded />}
+      </DetailDrawer>
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { useToast } from "@/components/ToastProvider";
 import {
   Button,
   DataTable,
+  DetailDrawer,
   ImportExportBar,
   Input,
   Modal,
@@ -1341,7 +1342,7 @@ export default function AdminInventoryPage() {
           </div>
         </form>
       </Modal>
-      <Modal
+      <DetailDrawer
         open={Boolean(transferDetail)}
         onClose={() => setTransferDetail(null)}
         title={`Transfer ${transferDetail?.transfer.transfer_number ?? ""}`}
@@ -1350,6 +1351,7 @@ export default function AdminInventoryPage() {
             ? `${transferDetail.transfer.from_outlet_name ?? "Source"} → ${transferDetail.transfer.to_outlet_name ?? "Destination"} · Status: ${transferDetail.transfer.status}`
             : undefined
         }
+        maxWidthClass="max-w-xl"
       >
         {transferDetail && (
           <div className="space-y-4 text-sm">
@@ -1386,7 +1388,7 @@ export default function AdminInventoryPage() {
             )}
           </div>
         )}
-      </Modal>
+      </DetailDrawer>
       <Modal
         open={unitOpen}
         onClose={() => {

@@ -8,33 +8,58 @@ import { Button, Card, PageHeader, StatusBadge } from "@/components/ui";
 import { getOutletDetail } from "@/lib/api";
 import type { OutletDetail } from "@/lib/types";
 
-export function OutletDetailView() {
-  const params = useParams<{ id: string }>();
+export function OutletDetailView({
+  entityId,
+  embedded = false,
+}: {
+  entityId?: number;
+  embedded?: boolean;
+} = {}) {
+  const params = useParams<{ id?: string }>();
   const pathname = usePathname();
   const parts = pathname.split("/");
   const rolePrefix = parts[1] ? `/${parts[1]}` : "/admin";
   const listHref = parts.slice(0, -1).join("/") || "/admin/outlets";
+  const resolvedId = entityId ?? Number(params?.id);
 
   const [data, setData] = useState<OutletDetail | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loadedId, setLoadedId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const id = Number(params.id);
-    if (!id) return;
-    getOutletDetail(id)
-      .then((res) => setData(res.data))
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load outlet."))
-      .finally(() => setLoading(false));
-  }, [params.id]);
+    if (!resolvedId) return;
+    let cancelled = false;
+    getOutletDetail(resolvedId)
+      .then((res) => {
+        if (!cancelled) {
+          setData(res.data);
+          setError(null);
+          setLoadedId(resolvedId);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setData(null);
+          setError(err instanceof Error ? err.message : "Failed to load outlet.");
+          setLoadedId(resolvedId);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [resolvedId]);
+
+  const loading = Boolean(resolvedId) && loadedId !== resolvedId;
 
   if (loading) return <div className="py-12 text-center text-sm text-zinc-500">Loading outlet details...</div>;
   if (error || !data) {
     return (
       <div className="flex flex-col items-start gap-3">
-        <Link href={listHref}>
-          <Button variant="secondary" size="sm"><FiArrowLeft className="h-4 w-4" /><span>Back to Outlets</span></Button>
-        </Link>
+        {!embedded && (
+          <Link href={listHref}>
+            <Button variant="secondary" size="sm"><FiArrowLeft className="h-4 w-4" /><span>Back to Outlets</span></Button>
+          </Link>
+        )}
         <p className="text-sm text-red-600">{error ?? "Outlet not found."}</p>
       </div>
     );
@@ -43,12 +68,14 @@ export function OutletDetailView() {
   const { outlet, summary, staff, employees } = data;
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <Link href={listHref}>
-          <Button variant="secondary" size="sm"><FiArrowLeft className="h-4 w-4" /><span>Back to Outlets</span></Button>
-        </Link>
-      </div>
+    <div className="flex flex-col gap-5">
+      {!embedded && (
+        <div>
+          <Link href={listHref}>
+            <Button variant="secondary" size="sm"><FiArrowLeft className="h-4 w-4" /><span>Back to Outlets</span></Button>
+          </Link>
+        </div>
+      )}
 
       <PageHeader
         title={outlet.name}

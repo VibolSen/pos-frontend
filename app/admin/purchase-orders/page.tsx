@@ -7,6 +7,7 @@ import { useToast } from "@/components/ToastProvider";
 import {
   Button,
   DataTable,
+  DetailDrawer,
   ImportExportBar,
   Input,
   Modal,
@@ -613,11 +614,12 @@ export default function AdminPurchaseOrdersPage() {
         </form>
       </Modal>
 
-      <Modal
+      <DetailDrawer
         open={Boolean(detail)}
         onClose={() => setDetail(null)}
         title={`PO ${detail?.order.po_number ?? ""}`}
         subtitle={detail ? `Supplier: ${detail.order.supplier_name ?? "—"} · Status: ${detail.order.status}` : undefined}
+        maxWidthClass="max-w-xl"
       >
         {detail && (
           <div className="space-y-4 text-sm">
@@ -651,7 +653,7 @@ export default function AdminPurchaseOrdersPage() {
             </div>
           </div>
         )}
-      </Modal>
+      </DetailDrawer>
     </div>
   );
 }

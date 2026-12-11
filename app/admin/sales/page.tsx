@@ -9,6 +9,7 @@ import { useToast } from "@/components/ToastProvider";
 import {
   Button,
   DataTable,
+  DetailDrawer,
   ImportExportBar,
   Input,
   Modal,
@@ -411,10 +412,12 @@ export default function AdminSalesPage() {
         )}
       />
 
-      <Modal
+      <DetailDrawer
         open={Boolean(detailSale)}
         onClose={() => setDetailSale(null)}
         title={`Receipt ${detailSale?.sale.receipt_number ?? ""}`}
+        subtitle={detailSale ? `Status: ${detailSale.sale.status.toUpperCase()} · ${new Date(detailSale.sale.created_at).toLocaleString()}` : undefined}
+        maxWidthClass="max-w-xl"
       >
         {detailSale && (
           <div className="space-y-3 text-sm">
@@ -475,7 +478,7 @@ export default function AdminSalesPage() {
             </div>
           </div>
         )}
-      </Modal>
+      </DetailDrawer>
 
       <Modal
         open={Boolean(actionTarget)}

@@ -7,8 +7,8 @@ import { useToast } from "@/components/ToastProvider";
 import {
   Button,
   DataTable,
+  DetailDrawer,
   ImportExportBar,
-  Modal,
   PageHeader,
   Select,
   StatusBadge,
@@ -296,7 +296,7 @@ export default function AdminShiftsPage() {
         )}
       />
 
-      <Modal
+      <DetailDrawer
         open={Boolean(report)}
         onClose={() => setReport(null)}
         title={`Z-Report — Shift #${report?.shift.id ?? ""}`}
@@ -305,7 +305,7 @@ export default function AdminShiftsPage() {
             ? `${report.shift.outlet_name ?? `Outlet #${report.shift.outlet_id}`} · Cashier: ${report.shift.cashier_name ?? `User #${report.shift.user_id}`}`
             : undefined
         }
-        maxWidthClass="max-w-lg"
+        maxWidthClass="max-w-xl"
       >
         {report && (
           <div className="space-y-4 text-sm">
@@ -377,7 +377,7 @@ export default function AdminShiftsPage() {
             </div>
           </div>
         )}
-      </Modal>
+      </DetailDrawer>
     </div>
   );
 }

@@ -1,13 +1,13 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { FiDownload, FiEdit2, FiEye, FiPlus, FiTrash2 } from "react-icons/fi";
+import { CustomerDetailView } from "@/components/details/CustomerDetailView";
 import { useToast } from "@/components/ToastProvider";
 import {
   Button,
   DataTable,
+  DetailDrawer,
   ImportExportBar,
   Input,
   Modal,
@@ -26,7 +26,6 @@ import { exportToExcel } from "@/lib/spreadsheet";
 import type { Customer } from "@/lib/types";
 
 export default function AdminCustomersPage() {
-  const pathname = usePathname();
   const { showToast } = useToast();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [search, setSearch] = useState("");
@@ -43,6 +42,7 @@ export default function AdminCustomersPage() {
   const [loyaltyPoints, setLoyaltyPoints] = useState("0");
   const [marketingConsent, setMarketingConsent] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [detailId, setDetailId] = useState<number | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -154,9 +154,13 @@ export default function AdminCustomersPage() {
       stickyWidth: 190,
       sortValue: (c) => c.name,
       render: (c) => (
-        <Link href={`${pathname}/${c.id}`} className="font-semibold text-zinc-900 hover:text-emerald-600 hover:underline dark:text-zinc-100 dark:hover:text-emerald-400">
+        <button
+          type="button"
+          onClick={() => setDetailId(c.id)}
+          className="text-left font-semibold text-zinc-900 hover:text-emerald-600 hover:underline dark:text-zinc-100 dark:hover:text-emerald-400"
+        >
           {c.name}
-        </Link>
+        </button>
       ),
     },
     {
@@ -166,11 +170,15 @@ export default function AdminCustomersPage() {
       stickyWidth: 140,
       render: (c) => (
         <div className="inline-flex gap-1.5">
-          <Link href={`${pathname}/${c.id}`} aria-label={`View ${c.name}`} title="View Details">
-            <Button variant="secondary" size="sm">
-              <FiEye className="h-3.5 w-3.5" />
-            </Button>
-          </Link>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setDetailId(c.id)}
+            aria-label={`View ${c.name}`}
+            title="View Details"
+          >
+            <FiEye className="h-3.5 w-3.5" />
+          </Button>
           <Button
             variant="secondary"
             size="sm"
@@ -436,6 +444,15 @@ export default function AdminCustomersPage() {
           </div>
         </form>
       </Modal>
+
+      <DetailDrawer
+        open={detailId !== null}
+        onClose={() => setDetailId(null)}
+        title="Customer Details"
+        maxWidthClass="max-w-2xl"
+      >
+        {detailId !== null && <CustomerDetailView entityId={detailId} embedded />}
+      </DetailDrawer>
     </div>
   );
 }

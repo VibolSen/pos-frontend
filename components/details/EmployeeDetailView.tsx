@@ -8,33 +8,58 @@ import { Button, Card, PageHeader, StatusBadge } from "@/components/ui";
 import { getEmployeeDetail } from "@/lib/api";
 import type { EmployeeDetail } from "@/lib/types";
 
-export function EmployeeDetailView() {
-  const params = useParams<{ id: string }>();
+export function EmployeeDetailView({
+  entityId,
+  embedded = false,
+}: {
+  entityId?: number;
+  embedded?: boolean;
+} = {}) {
+  const params = useParams<{ id?: string }>();
   const pathname = usePathname();
   const parts = pathname.split("/");
   const rolePrefix = parts[1] ? `/${parts[1]}` : "/admin";
   const listHref = parts.slice(0, -1).join("/") || "/admin/employees";
+  const resolvedId = entityId ?? Number(params?.id);
 
   const [data, setData] = useState<EmployeeDetail | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loadedId, setLoadedId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const id = Number(params.id);
-    if (!id) return;
-    getEmployeeDetail(id)
-      .then((res) => setData(res.data))
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load employee."))
-      .finally(() => setLoading(false));
-  }, [params.id]);
+    if (!resolvedId) return;
+    let cancelled = false;
+    getEmployeeDetail(resolvedId)
+      .then((res) => {
+        if (!cancelled) {
+          setData(res.data);
+          setError(null);
+          setLoadedId(resolvedId);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setData(null);
+          setError(err instanceof Error ? err.message : "Failed to load employee.");
+          setLoadedId(resolvedId);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [resolvedId]);
+
+  const loading = Boolean(resolvedId) && loadedId !== resolvedId;
 
   if (loading) return <div className="py-12 text-center text-sm text-zinc-500">Loading employee profile...</div>;
   if (error || !data) {
     return (
       <div className="flex flex-col items-start gap-3">
-        <Link href={listHref}>
-          <Button variant="secondary" size="sm"><FiArrowLeft className="h-4 w-4" /><span>Back to Employees</span></Button>
-        </Link>
+        {!embedded && (
+          <Link href={listHref}>
+            <Button variant="secondary" size="sm"><FiArrowLeft className="h-4 w-4" /><span>Back to Employees</span></Button>
+          </Link>
+        )}
         <p className="text-sm text-red-600">{error ?? "Employee not found."}</p>
       </div>
     );
@@ -43,12 +68,14 @@ export function EmployeeDetailView() {
   const { employee, recent_shifts, payroll_expenses } = data;
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <Link href={listHref}>
-          <Button variant="secondary" size="sm"><FiArrowLeft className="h-4 w-4" /><span>Back to Employees</span></Button>
-        </Link>
-      </div>
+    <div className="flex flex-col gap-5">
+      {!embedded && (
+        <div>
+          <Link href={listHref}>
+            <Button variant="secondary" size="sm"><FiArrowLeft className="h-4 w-4" /><span>Back to Employees</span></Button>
+          </Link>
+        </div>
+      )}
 
       <PageHeader
         title={employee.full_name}
@@ -75,13 +102,20 @@ export function EmployeeDetailView() {
           <p className="text-xs font-medium text-zinc-500">POS Account</p>
           <div className="mt-1.5">
             {employee.user_id ? (
-              <Link
-                href={`${rolePrefix}/users/${employee.user_id}`}
-                className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
-              >
-                <FiUserCheck className="h-4 w-4" />
-                <span>{employee.user_email}</span>
-              </Link>
+              rolePrefix === "/admin" || rolePrefix === "/super_admin" ? (
+                <Link
+                  href={`${rolePrefix}/users/${employee.user_id}`}
+                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
+                >
+                  <FiUserCheck className="h-4 w-4" />
+                  <span>{employee.user_email}</span>
+                </Link>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-zinc-800 dark:text-zinc-200">
+                  <FiUserCheck className="h-4 w-4 text-emerald-600" />
+                  <span>{employee.user_email}</span>
+                </span>
+              )
             ) : (
               <StatusBadge label="HR Only" tone="neutral" />
             )}

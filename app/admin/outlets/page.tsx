@@ -1,11 +1,11 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { FiDownload, FiEdit2, FiEye, FiPlus, FiTrash2 } from "react-icons/fi";
+import { OutletDetailView } from "@/components/details/OutletDetailView";
 import { useToast } from "@/components/ToastProvider";
-import { Button, DataTable, Input, Modal, PageHeader, Select, StatusBadge, TableToolbar, type Column } from "@/components/ui";
+import { Button, DataTable, DetailDrawer, Input, Modal, PageHeader, Select, StatusBadge, TableToolbar, type Column } from "@/components/ui";
 import { createOutlet, deleteOutlet, getOutlets, updateOutlet } from "@/lib/api";
 import { exportToExcel } from "@/lib/spreadsheet";
 import type { Outlet } from "@/lib/types";
@@ -15,6 +15,7 @@ export default function AdminOutletsPage() {
   const { showToast } = useToast();
   const pageTitle = pathname === "/admin/outlets" ? "Outlets" : "Outlets / Stores";
   const [outlets, setOutlets] = useState<Outlet[]>([]);
+  const [detailId, setDetailId] = useState<number | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [sortKey, setSortKey] = useState<string | null>(null);
@@ -120,7 +121,7 @@ export default function AdminOutletsPage() {
 
   const columns: Column<Outlet>[] = [
     { key: "code", header: "Code", sticky: "left", stickyWidth: 100, sortValue: (o) => o.code, render: (o) => <span className="font-mono text-xs text-zinc-500">{o.code}</span> },
-    { key: "name", header: "Name", sticky: "left", stickyWidth: 200, sortValue: (o) => o.name, render: (o) => <Link href={`${pathname}/${o.id}`} className="font-semibold text-zinc-900 hover:text-emerald-600 hover:underline dark:text-zinc-100 dark:hover:text-emerald-400">{o.name}</Link> },
+    { key: "name", header: "Name", sticky: "left", stickyWidth: 200, sortValue: (o) => o.name, render: (o) => <button type="button" onClick={() => setDetailId(o.id)} className="text-left font-semibold text-zinc-900 hover:text-emerald-600 hover:underline dark:text-zinc-100 dark:hover:text-emerald-400">{o.name}</button> },
     {
       key: "actions",
       header: "Actions",
@@ -128,11 +129,9 @@ export default function AdminOutletsPage() {
       stickyWidth: 140,
       render: (o) => (
         <div className="inline-flex gap-1.5">
-          <Link href={`${pathname}/${o.id}`} aria-label={`View ${o.name}`} title="View Details">
-            <Button variant="secondary" size="sm">
-              <FiEye className="h-3.5 w-3.5" />
-            </Button>
-          </Link>
+          <Button variant="secondary" size="sm" onClick={() => setDetailId(o.id)} aria-label={`View ${o.name}`} title="View Details">
+            <FiEye className="h-3.5 w-3.5" />
+          </Button>
           <Button variant="secondary" size="sm" onClick={() => openEdit(o)} aria-label={`Edit ${o.name}`} title="Edit">
             <FiEdit2 className="h-3.5 w-3.5" />
           </Button>
@@ -257,6 +256,15 @@ export default function AdminOutletsPage() {
           </div>
         </form>
       </Modal>
+
+      <DetailDrawer
+        open={detailId !== null}
+        onClose={() => setDetailId(null)}
+        title="Outlet Details"
+        maxWidthClass="max-w-2xl"
+      >
+        {detailId !== null && <OutletDetailView entityId={detailId} embedded />}
+      </DetailDrawer>
     </div>
   );
 }

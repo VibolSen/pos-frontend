@@ -8,30 +8,55 @@ import { Button, Card, PageHeader, StatusBadge } from "@/components/ui";
 import { getSupplierDetail } from "@/lib/api";
 import type { SupplierDetail } from "@/lib/types";
 
-export function SupplierDetailView() {
-  const params = useParams<{ id: string }>();
+export function SupplierDetailView({
+  entityId,
+  embedded = false,
+}: {
+  entityId?: number;
+  embedded?: boolean;
+} = {}) {
+  const params = useParams<{ id?: string }>();
   const pathname = usePathname();
   const listHref = pathname.split("/").slice(0, -1).join("/") || "/admin/suppliers";
+  const resolvedId = entityId ?? Number(params?.id);
   const [data, setData] = useState<SupplierDetail | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loadedId, setLoadedId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const id = Number(params.id);
-    if (!id) return;
-    getSupplierDetail(id)
-      .then((res) => setData(res.data))
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load supplier."))
-      .finally(() => setLoading(false));
-  }, [params.id]);
+    if (!resolvedId) return;
+    let cancelled = false;
+    getSupplierDetail(resolvedId)
+      .then((res) => {
+        if (!cancelled) {
+          setData(res.data);
+          setError(null);
+          setLoadedId(resolvedId);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setData(null);
+          setError(err instanceof Error ? err.message : "Failed to load supplier.");
+          setLoadedId(resolvedId);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [resolvedId]);
+
+  const loading = Boolean(resolvedId) && loadedId !== resolvedId;
 
   if (loading) return <div className="py-12 text-center text-sm text-zinc-500">Loading supplier details...</div>;
   if (error || !data) {
     return (
       <div className="flex flex-col items-start gap-3">
-        <Link href={listHref}>
-          <Button variant="secondary" size="sm"><FiArrowLeft className="h-4 w-4" /><span>Back to Suppliers</span></Button>
-        </Link>
+        {!embedded && (
+          <Link href={listHref}>
+            <Button variant="secondary" size="sm"><FiArrowLeft className="h-4 w-4" /><span>Back to Suppliers</span></Button>
+          </Link>
+        )}
         <p className="text-sm text-red-600">{error ?? "Supplier not found."}</p>
       </div>
     );
@@ -40,12 +65,14 @@ export function SupplierDetailView() {
   const { supplier, total_po_spend, purchase_orders } = data;
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <Link href={listHref}>
-          <Button variant="secondary" size="sm"><FiArrowLeft className="h-4 w-4" /><span>Back to Suppliers</span></Button>
-        </Link>
-      </div>
+    <div className="flex flex-col gap-5">
+      {!embedded && (
+        <div>
+          <Link href={listHref}>
+            <Button variant="secondary" size="sm"><FiArrowLeft className="h-4 w-4" /><span>Back to Suppliers</span></Button>
+          </Link>
+        </div>
+      )}
 
       <PageHeader
         title={supplier.name}

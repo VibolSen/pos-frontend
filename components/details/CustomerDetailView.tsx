@@ -8,30 +8,55 @@ import { Button, Card, PageHeader, StatusBadge } from "@/components/ui";
 import { getCustomerDetail } from "@/lib/api";
 import type { CustomerDetail } from "@/lib/types";
 
-export function CustomerDetailView() {
-  const params = useParams<{ id: string }>();
+export function CustomerDetailView({
+  entityId,
+  embedded = false,
+}: {
+  entityId?: number;
+  embedded?: boolean;
+} = {}) {
+  const params = useParams<{ id?: string }>();
   const pathname = usePathname();
   const listHref = pathname.split("/").slice(0, -1).join("/") || "/admin/customers";
+  const resolvedId = entityId ?? Number(params?.id);
   const [data, setData] = useState<CustomerDetail | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loadedId, setLoadedId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const id = Number(params.id);
-    if (!id) return;
-    getCustomerDetail(id)
-      .then((res) => setData(res.data))
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load customer."))
-      .finally(() => setLoading(false));
-  }, [params.id]);
+    if (!resolvedId) return;
+    let cancelled = false;
+    getCustomerDetail(resolvedId)
+      .then((res) => {
+        if (!cancelled) {
+          setData(res.data);
+          setError(null);
+          setLoadedId(resolvedId);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setData(null);
+          setError(err instanceof Error ? err.message : "Failed to load customer.");
+          setLoadedId(resolvedId);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [resolvedId]);
+
+  const loading = Boolean(resolvedId) && loadedId !== resolvedId;
 
   if (loading) return <div className="py-12 text-center text-sm text-zinc-500">Loading customer details...</div>;
   if (error || !data) {
     return (
       <div className="flex flex-col items-start gap-3">
-        <Link href={listHref}>
-          <Button variant="secondary" size="sm"><FiArrowLeft className="h-4 w-4" /><span>Back to Customers</span></Button>
-        </Link>
+        {!embedded && (
+          <Link href={listHref}>
+            <Button variant="secondary" size="sm"><FiArrowLeft className="h-4 w-4" /><span>Back to Customers</span></Button>
+          </Link>
+        )}
         <p className="text-sm text-red-600">{error ?? "Customer not found."}</p>
       </div>
     );
@@ -40,12 +65,14 @@ export function CustomerDetailView() {
   const { customer, sales, gift_cards } = data;
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex items-center gap-2">
-        <Link href={listHref}>
-          <Button variant="secondary" size="sm"><FiArrowLeft className="h-4 w-4" /><span>Back to Customers</span></Button>
-        </Link>
-      </div>
+    <div className="flex flex-col gap-5">
+      {!embedded && (
+        <div className="flex items-center gap-2">
+          <Link href={listHref}>
+            <Button variant="secondary" size="sm"><FiArrowLeft className="h-4 w-4" /><span>Back to Customers</span></Button>
+          </Link>
+        </div>
+      )}
 
       <PageHeader
         title={customer.name}

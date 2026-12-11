@@ -7,6 +7,7 @@ import { useToast } from "@/components/ToastProvider";
 import {
   Button,
   DataTable,
+  DetailDrawer,
   ImportExportBar,
   Input,
   Modal,
@@ -876,7 +877,7 @@ export default function AdminPromotionsPage() {
           </div>
         </form>
       </Modal>
-      <Modal
+      <DetailDrawer
         open={Boolean(gcDetail)}
         onClose={() => setGcDetail(null)}
         title={`Gift Card ${gcDetail?.card.code ?? ""}`}
@@ -885,6 +886,7 @@ export default function AdminPromotionsPage() {
             ? `Balance: ${gcDetail.card.currency === "KHR" ? "៛" : "$"}${Number(gcDetail.card.current_balance).toFixed(2)} · Status: ${gcDetail.card.status}`
             : undefined
         }
+        maxWidthClass="max-w-xl"
       >
         {gcDetail && (
           <div className="space-y-3 text-sm">
@@ -917,7 +919,7 @@ export default function AdminPromotionsPage() {
             )}
           </div>
         )}
-      </Modal>
+      </DetailDrawer>
     </div>
   );
 }
